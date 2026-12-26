@@ -5,10 +5,14 @@ package com.voyagersquare.sx77.gl
  * 1. Live 1:1 square viewfinder (GL_OES_EGL_image_external -> real-time 60fps preview)
  * 2. Linear 16-bit Bayer RAW demosaic pass (GL_R16UI -> floating-point linear sRGB)
  * 3. Full-resolution 1:1 still Polaroid development pass with:
- *    - Gentle plastic-lens optical character strictly inside the 79x79mm photo (subtle organic center
- *      softness, very mild smooth radial edge blur, faint corner CA — NEVER applied to the plastic frame)
- *    - Enhanced dreamy Orton-like Polaroid highlight mist & warm cream glow
- *    - Per-shot organic chemistry drift (yellow-green vs petrol-teal) & procedural chemical artifacts
+ *    - True Polaroid plastic-lens low-pass Gaussian disc optics strictly inside the 79x79mm photo
+ *      (melts fine digital micro-detail smoothly even at 110% zoom, gently softer at edges,
+ *      with ZERO unblurred sharp leak — NEVER applied to the crisp Polaroid plastic frame)
+ *    - Dreamy Orton-style highlight bloom & Polaroid TZ Artistic split-tone color science
+ *    - Authentic randomized Polaroid TZ Artistic chemical artifacts at ~60% tasteful intensity:
+ *      3-pod vertical spread bands, double-rim yellow-gold + deep emerald chemical edge,
+ *      ragged translucent mylar seal notches, milky-pink emulsion blister patches, and
+ *      cloudy emerald-olive corner dye pooling.
  */
 object PolaroidShaderSources {
 
@@ -43,6 +47,9 @@ object PolaroidShaderSources {
         uniform float uShadowLiftDrift;
         uniform float uHighlightCreamDrift;
         uniform float uEdgeBleedStrength;
+        uniform float uEdgeSealStrength;
+        uniform float uPodBandStrength;
+        uniform float uPodBandSign;
         uniform float uRollerLineStrength;
         uniform float uRollerLineY;
         uniform float uMicroSpeckleStrength;
@@ -71,9 +78,9 @@ object PolaroidShaderSources {
 
         float fbm2(vec2 p) {
             float v = 0.0;
-            v += valueNoise(p) * 0.60;
+            v += valueNoise(p) * 0.58;
             v += valueNoise(p * 2.13 + vec2(17.3, 9.1)) * 0.28;
-            v += valueNoise(p * 4.37 + vec2(41.7, 23.5)) * 0.12;
+            v += valueNoise(p * 4.37 + vec2(41.7, 23.5)) * 0.14;
             return v;
         }
 
@@ -116,41 +123,78 @@ object PolaroidShaderSources {
         float applyPolaroidVignette(vec2 frameUv) {
             vec2 d = (frameUv - 0.5) * 2.0;
             float r2 = dot(d, d);
-            // Soft Polaroid plastic-lens corner light falloff
             return clamp(1.0 - uVignetteStrength * r2 * 0.46, 0.66, 1.0);
         }
 
-        // Procedural organic Polaroid TZ Artistic chemical artifacts
+        // Authentic Polaroid TZ Artistic / SX-70 chemical artifacts calibrated to ~60% tasteful intensity
         // Note: in Android Bitmap glReadPixels output, uv.y=0 is TOP and uv.y=1 is BOTTOM.
         vec3 applyPolaroidChemicalArtifacts(vec3 col, vec2 uv) {
             float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
 
-            // 1. Smooth liquid yellow-olive / emerald chemical edge bleed (low-frequency fbm -> zero stepping)
-            if (uEdgeBleedStrength > 0.01) {
-                float edgeNoise = fbm2(uv * 5.2 + vec2(uGrainSeed * 1.7, uGrainSeed * 2.9));
-                float bandWidth = 0.024 + edgeNoise * 0.026;
-                float edgeMask = pow(1.0 - smoothstep(0.0, bandWidth, edgeDist), 1.4) * uEdgeBleedStrength;
-                vec3 edgeTint = mix(vec3(0.66, 0.68, 0.25), vec3(0.14, 0.36, 0.24), smoothstep(0.28, 0.76, edgeNoise));
-                col = mix(col, mix(col * edgeTint * 1.42, edgeTint, 0.42), clamp(edgeMask * 0.56, 0.0, 0.56));
+            // 1. 3-Pod Vertical Reagent Spread Bands (real SX-70 packs have 3 pods across x=0.33 & x=0.67)
+            if (uPodBandStrength > 0.01) {
+                float jitter1 = (fract(uGrainSeed * 0.13) - 0.5) * 0.05;
+                float jitter2 = (fract(uGrainSeed * 0.29) - 0.5) * 0.05;
+                float seamL = 0.33 + jitter1;
+                float seamR = 0.68 + jitter2;
+                float seamWarp = (fbm2(vec2(uv.x * 3.0, uv.y * 5.0 + uGrainSeed * 1.9)) - 0.5) * 0.014;
+                float centerPod = smoothstep(seamL - 0.022, seamL + 0.022, uv.x + seamWarp) *
+                    (1.0 - smoothstep(seamR - 0.022, seamR + 0.022, uv.x + seamWarp));
+                float podDelta = (centerPod - 0.5) * 2.0 * uPodBandSign * uPodBandStrength;
+                // Subtle density + cyan/warmth shift between the 3 pods (~60% of extreme expired pack)
+                col += vec3(podDelta * 0.045, podDelta * 0.068, podDelta * 0.088);
+                // Soft vertical transition glow right along the pod seam lines
+                float seamGlow = (exp(-pow((uv.x + seamWarp - seamL) / 0.016, 2.0)) +
+                    exp(-pow((uv.x + seamWarp - seamR) / 0.016, 2.0))) * uPodBandStrength;
+                col += vec3(0.03, 0.04, 0.03) * seamGlow;
             }
 
-            // 2. Faint horizontal developer-roller pressure line
+            // 2. Double-Rim Oxidized Acidic Yellow-Gold + Deep Emerald-Green Chemical Border
+            if (uEdgeBleedStrength > 0.01) {
+                float edgeWarp = fbm2(uv * 6.5 + vec2(uGrainSeed * 1.7, uGrainSeed * 2.9));
+                float sideMask = 1.0 - smoothstep(0.0, 0.042 + edgeWarp * 0.024, edgeDist);
+                // Outer glowing sulfur-yellow / mustard crust (0..0.016)
+                float yellowRim = (1.0 - smoothstep(0.002, 0.015 + edgeWarp * 0.011, edgeDist)) * uEdgeBleedStrength;
+                // Inner deep forest-emerald / dark ink-green oxidized band (0.010..0.042)
+                float emeraldBand = smoothstep(0.004, 0.016, edgeDist) * sideMask * uEdgeBleedStrength;
+
+                vec3 darkEmerald = vec3(0.07, 0.21, 0.13);
+                vec3 sulfurGold = vec3(0.84, 0.78, 0.20);
+                col = mix(col, mix(col * 0.58, darkEmerald, 0.62), clamp(emeraldBand * 0.52, 0.0, 0.52));
+                col = mix(col, mix(col * 1.15, sulfurGold, 0.78), clamp(yellowRim * 0.58, 0.0, 0.58));
+            }
+
+            // 3. Ragged Translucent Icy-White / Dark-Emerald Top & Bottom Mylar Seal Edge
+            if (uEdgeSealStrength > 0.01) {
+                float tbDist = min(uv.y, 1.0 - uv.y);
+                float wave1 = fbm2(vec2(uv.x * 14.0 + uGrainSeed * 3.3, uv.y * 12.0));
+                float wave2 = valueNoise(vec2(uv.x * 38.0 + uGrainSeed * 7.1, uv.y * 28.0));
+                float sealDepth = 0.012 + wave1 * 0.024 * (0.45 + 0.55 * wave2);
+                float sealMask = (1.0 - smoothstep(sealDepth * 0.45, sealDepth, tbDist)) * uEdgeSealStrength;
+                // Mix of pale icy-teal/chalky crystal scallops and tiny dark-green chemical notches
+                vec3 icyCrystal = vec3(0.82, 0.88, 0.85);
+                vec3 darkSeal = vec3(0.06, 0.16, 0.12);
+                vec3 sealColor = mix(darkSeal, icyCrystal, smoothstep(0.36, 0.68, wave1 * 0.6 + wave2 * 0.4));
+                col = mix(col, sealColor, clamp(sealMask * 0.62, 0.0, 0.62));
+            }
+
+            // 4. Faint horizontal developer-roller pressure line
             if (uRollerLineStrength > 0.01) {
                 float dy = abs(uv.y - uRollerLineY);
                 float lineMask = exp(-dy * dy / (0.0026 * 0.0026)) * uRollerLineStrength;
                 float streakVar = 0.72 + 0.55 * valueNoise(vec2(uv.x * 20.0 + uGrainSeed * 2.3, uRollerLineY * 17.0));
-                col = mix(col, col + vec3(0.08, 0.09, 0.06), clamp(lineMask * streakVar * 0.68, 0.0, 0.15));
+                col = mix(col, col + vec3(0.08, 0.09, 0.06), clamp(lineMask * streakVar * 0.65, 0.0, 0.14));
             }
 
-            // 3. Sparse pinpoint white emulsion micro-speckles
+            // 5. Sparse pinpoint white emulsion micro-speckles & tiny dark dust motes
             if (uMicroSpeckleStrength > 0.01) {
-                vec2 cell = floor(uv * 185.0);
-                vec2 f = fract(uv * 185.0) - 0.5;
+                vec2 cell = floor(uv * 175.0);
+                vec2 f = fract(uv * 175.0) - 0.5;
                 float rnd = hash12(cell + vec2(uGrainSeed * 7.3, uGrainSeed * 11.9));
-                if (rnd > 0.9964 - uMicroSpeckleStrength * 0.0024) {
+                if (rnd > 0.9960 - uMicroSpeckleStrength * 0.0024) {
                     float d = length(f);
-                    float speck = (1.0 - smoothstep(0.08, 0.32, d)) * uMicroSpeckleStrength;
-                    col = mix(col, vec3(0.88, 0.87, 0.77), clamp(speck * 0.68, 0.0, 0.58));
+                    float speck = (1.0 - smoothstep(0.08, 0.34, d)) * uMicroSpeckleStrength;
+                    col = mix(col, vec3(0.90, 0.89, 0.81), clamp(speck * 0.70, 0.0, 0.60));
                 }
             }
 
@@ -160,7 +204,7 @@ object PolaroidShaderSources {
             else if (uArtifactCorner >= 1.5 && uArtifactCorner < 2.5) cornerPos = vec2(0.0, 1.0);
             else if (uArtifactCorner >= 2.5) cornerPos = vec2(1.0, 1.0);
 
-            // 4. Mode 2: Feathered crystalline white reagent spread ("snowflake / dendritic branches")
+            // Mode 2: Feathered crystalline white reagent spread ("snowflake / dendritic branches")
             if (uArtifactMode > 1.5 && uArtifactMode < 2.5 && uArtifactScale > 0.01) {
                 vec2 rel = uv - cornerPos;
                 float r = length(rel);
@@ -172,41 +216,65 @@ object PolaroidShaderSources {
                 float veinPattern = smoothstep(0.40, 0.75, fineVein * 0.65 + branchNoise * 0.45);
                 float feather = bodyMask * (0.36 + 0.64 * veinPattern);
                 vec3 crystalColor = mix(vec3(0.75, 0.71, 0.69), vec3(0.90, 0.88, 0.79), veinPattern);
-                col = mix(col, crystalColor, clamp(feather * 0.88, 0.0, 0.88));
+                col = mix(col, crystalColor, clamp(feather * 0.74, 0.0, 0.74));
             }
 
-            // 5. Mode 3: Unspread dark-brown reagent top corner flap with frosty white crystalline rim
+            // Mode 3: Unspread dark-brown reagent corner flap with frosty white crystalline rim
             if (uArtifactMode > 2.5 && uArtifactMode < 3.5 && uArtifactScale > 0.01) {
                 vec2 rel = (uv - cornerPos) * vec2(1.0, 1.25);
                 float r = length(rel);
                 float edgeWarp = (fbm2(uv * 16.0 + vec2(uGrainSeed * 6.1, 3.7)) - 0.5) * 0.022;
-                float cutoff = uArtifactScale * 0.80 + edgeWarp;
+                float cutoff = uArtifactScale * 0.75 + edgeWarp;
                 float darkFlap = 1.0 - smoothstep(cutoff - 0.006, cutoff, r);
                 float rimMask = smoothstep(cutoff - 0.012, cutoff - 0.002, r) *
                     (1.0 - smoothstep(cutoff, cutoff + 0.013, r));
                 float rimTooth = smoothstep(0.32, 0.76, valueNoise(uv * 95.0 + vec2(uGrainSeed * 5.1, 2.3)));
                 vec3 unspreadBrown = vec3(0.24, 0.19, 0.16);
-                col = mix(col, unspreadBrown, clamp(darkFlap * 0.94, 0.0, 0.94));
-                col = mix(col, vec3(0.86, 0.84, 0.77), clamp(rimMask * (0.55 + 0.45 * rimTooth) * 0.86, 0.0, 0.86));
+                col = mix(col, unspreadBrown, clamp(darkFlap * 0.88, 0.0, 0.88));
+                col = mix(col, vec3(0.86, 0.84, 0.77), clamp(rimMask * (0.55 + 0.45 * rimTooth) * 0.78, 0.0, 0.78));
             }
 
-            // 6. Mode 4: Bottom opacification light-leak flames rising cleanly from bottom edge (uv.y = 1.0)
+            // Mode 4: Bottom opacification light-leak flames rising cleanly from bottom edge
             if (uArtifactMode > 3.5 && uArtifactMode < 4.5 && uArtifactScale > 0.01) {
                 float distFromBottom = 1.0 - uv.y;
-                float bottomMask = 1.0 - smoothstep(0.0, uArtifactScale * 1.25, distFromBottom);
+                float bottomMask = 1.0 - smoothstep(0.0, uArtifactScale * 1.15, distFromBottom);
                 float flameWave = fbm2(vec2(uv.x * 10.0 + uGrainSeed * 3.7, distFromBottom * 4.5));
                 float flame = bottomMask * smoothstep(0.40, 0.80, flameWave);
                 vec3 flameColor = vec3(0.85, 0.85, 0.78);
-                col = mix(col, flameColor, clamp(flame * 0.52, 0.0, 0.52));
+                col = mix(col, flameColor, clamp(flame * 0.48, 0.0, 0.48));
             }
 
-            // 7. Mode 5: Dreamy warm-amber / olive-emerald chemical haze wash tucked into a corner
-            if (uArtifactMode > 4.5 && uArtifactScale > 0.01) {
-                float r = length(uv - cornerPos);
-                float hazeNoise = fbm2(uv * 4.5 + vec2(uGrainSeed * 2.1, uGrainSeed * 4.7));
-                float hazeMask = pow(1.0 - smoothstep(0.0, uArtifactScale * 3.2, r), 1.6) * (0.60 + 0.40 * hazeNoise);
-                vec3 hazeColor = mix(vec3(0.84, 0.78, 0.42), vec3(0.22, 0.52, 0.44), step(0.5, fract(uGrainSeed * 0.37)));
-                col = mix(col, mix(col, hazeColor, 0.55), clamp(hazeMask * 0.46, 0.0, 0.46));
+            // Mode 5: Organic Milky-Pink / Chalky-Cream Emulsion Blister Patches & Frosted Sand Grain (~60%)
+            if (uArtifactMode > 4.5 && uArtifactMode < 5.5 && uArtifactScale > 0.01) {
+                vec2 rel = (uv - cornerPos) * vec2(0.85, 1.15);
+                float r = length(rel);
+                float blotch = fbm2(uv * 9.5 + vec2(uGrainSeed * 3.1, uGrainSeed * 5.3));
+                float detail = fbm2(uv * 28.0 + vec2(uGrainSeed * 8.7, uGrainSeed * 2.1));
+                float grainSand = valueNoise(uv * 165.0 + vec2(uGrainSeed * 11.1, 4.9));
+                float zone = 1.0 - smoothstep(uArtifactScale * 0.65, uArtifactScale * 2.15, r);
+                // Irregular flaky exfoliation patches (dusty pale pink / cream / cool pale grey)
+                float patchMask = zone * smoothstep(0.48, 0.72, blotch * 0.65 + detail * 0.35);
+                float frostHalo = zone * smoothstep(0.32, 0.62, blotch) * (0.5 + 0.5 * grainSand);
+                vec3 milkyPink = mix(vec3(0.76, 0.75, 0.74), vec3(0.84, 0.74, 0.73), smoothstep(0.4, 0.75, detail));
+                vec3 frostedSand = vec3(0.82, 0.80, 0.70);
+                col = mix(col, mix(col, frostedSand, 0.42), clamp(frostHalo * 0.48, 0.0, 0.48));
+                col = mix(col, milkyPink, clamp(patchMask * 0.60, 0.0, 0.60));
+            }
+
+            // Mode 6: Cloudy Dark Emerald-Olive Reagent Pooling + Corner Dark Ink Seal Blotch (~60%)
+            if (uArtifactMode > 5.5 && uArtifactScale > 0.01) {
+                vec2 rel = (uv - cornerPos) * vec2(0.90, 1.15);
+                float r = length(rel);
+                float cloud = fbm2(uv * 7.5 + vec2(uGrainSeed * 2.7, uGrainSeed * 6.3));
+                float fine = fbm2(uv * 24.0 + vec2(uGrainSeed * 9.3, 1.7));
+                float poolZone = 1.0 - smoothstep(uArtifactScale * 0.45, uArtifactScale * 2.35, r);
+                float poolMask = poolZone * smoothstep(0.36, 0.74, cloud * 0.75 + fine * 0.25);
+                // Rich mossy-emerald / olive chemical stain pooling into the corner
+                vec3 mossPool = mix(vec3(0.16, 0.36, 0.20), vec3(0.46, 0.52, 0.18), smoothstep(0.42, 0.76, fine));
+                col = mix(col, mix(col * 0.72, mossPool, 0.65), clamp(poolMask * 0.56, 0.0, 0.56));
+                // Small dark indigo-black ink blob tucked tightly on the corner tip
+                float tipMask = (1.0 - smoothstep(uArtifactScale * 0.16, uArtifactScale * 0.42 + (fine - 0.5) * 0.04, r));
+                col = mix(col, vec3(0.05, 0.10, 0.14), clamp(tipMask * 0.62, 0.0, 0.62));
             }
 
             return clamp(col, 0.0, 1.0);
@@ -326,27 +394,32 @@ object PolaroidShaderSources {
             vec2 invAspect = 1.0 / max(uOutputAspect, vec2(0.001));
             vec2 dFromCenter = (vFrameUv - 0.5) * 2.0;
             float r2 = clamp(dot(dFromCenter, dFromCenter), 0.0, 1.5);
-            // Very gentle radial edge factor (starts gently past ~45% radius)
-            float edgeZone = smoothstep(0.22, 1.35, r2);
+            float edgeZone = smoothstep(0.18, 1.35, r2);
 
-            // Subtle plastic-lens corner lateral chromatic aberration (photo only, never the plastic frame)
-            vec2 caShift = dFromCenter * (0.0014 * edgeZone) * invAspect;
+            // Subtle plastic-lens corner lateral chromatic aberration (photo only)
+            vec2 caShift = dFromCenter * (0.0018 * edgeZone) * invAspect;
             vec3 centerRgb = vec3(
                 sampleFrameLinearRgb(vFrameUv + caShift).r,
                 sampleFrameLinearRgb(vFrameUv).g,
                 sampleFrameLinearRgb(vFrameUv - caShift).b
             );
 
-            // Gentle plastic-lens softness: organic velvet center + very mild smooth edge blur
-            vec2 softStep = vec2(0.0019 + 0.0036 * edgeZone) * invAspect;
+            // True Polaroid plastic-lens Gaussian disc optical blur (melts digital sharpness smoothly)
+            vec2 s1 = vec2(0.0020 + 0.0024 * edgeZone) * invAspect;
+            vec2 s2 = vec2(0.0039 + 0.0044 * edgeZone) * invAspect;
             vec3 ring1 = 0.25 * (
-                sampleFrameLinearRgb(vFrameUv + vec2( softStep.x,  softStep.y)) +
-                sampleFrameLinearRgb(vFrameUv + vec2(-softStep.x,  softStep.y)) +
-                sampleFrameLinearRgb(vFrameUv + vec2( softStep.x, -softStep.y)) +
-                sampleFrameLinearRgb(vFrameUv + vec2(-softStep.x, -softStep.y))
+                sampleFrameLinearRgb(vFrameUv + vec2( s1.x,  s1.y)) +
+                sampleFrameLinearRgb(vFrameUv + vec2(-s1.x,  s1.y)) +
+                sampleFrameLinearRgb(vFrameUv + vec2( s1.x, -s1.y)) +
+                sampleFrameLinearRgb(vFrameUv + vec2(-s1.x, -s1.y))
             );
-            float softMix = clamp(uDiffusionSoftness * 0.42 + edgeZone * 0.28, 0.0, 0.68);
-            vec3 opticRgb = mix(centerRgb, ring1, softMix);
+            vec3 ring2 = 0.25 * (
+                sampleFrameLinearRgb(vFrameUv + vec2( s2.x,  0.0)) +
+                sampleFrameLinearRgb(vFrameUv - vec2( s2.x,  0.0)) +
+                sampleFrameLinearRgb(vFrameUv + vec2( 0.0,  s2.y)) +
+                sampleFrameLinearRgb(vFrameUv - vec2( 0.0,  s2.y))
+            );
+            vec3 opticRgb = centerRgb * 0.22 + ring1 * 0.44 + ring2 * 0.34;
 
             // Enhanced dreamy Polaroid Orton-style wide glow & creamy highlight bloom
             vec2 bStep1 = vec2(0.0095) * invAspect;
@@ -367,8 +440,7 @@ object PolaroidShaderSources {
                 (rgbHighlightExcess(d5, uBloomThreshold) + rgbHighlightExcess(d6, uBloomThreshold) +
                  rgbHighlightExcess(d7, uBloomThreshold) + rgbHighlightExcess(d8, uBloomThreshold)) * 0.10;
 
-            // Dreamy soft Orton veil over upper midtones & highlights
-            float dreamWeight = 0.16 * uDiffusionSoftness;
+            float dreamWeight = 0.18 * uDiffusionSoftness;
             vec3 dreamyRgb = mix(opticRgb, max(opticRgb, dreamBlur * 1.06), dreamWeight);
             float vig = applyPolaroidVignette(vFrameUv);
             vec3 litRgb = (dreamyRgb + uHalationTint * (hAccum * uBloomStrength)) * vig;
@@ -511,35 +583,50 @@ object PolaroidShaderSources {
 
             vec2 dFromCenter = (vFrameUv - 0.5) * 2.0;
             float r2 = clamp(dot(dFromCenter, dFromCenter), 0.0, 1.5);
-            // Very gentle radial edge blur curve (photo ONLY — Polaroid plastic frame stays razor crisp!)
-            float edgeZone = smoothstep(0.22, 1.35, r2);
+            // Smooth radial edge softness (strictly inside 79x79mm photo — Polaroid plastic frame stays crisp!)
+            float edgeZone = smoothstep(0.18, 1.35, r2);
+
+            // True Polaroid plastic-lens low-pass Gaussian disc PSF (ZERO sharp lod-0 digital leak!):
+            // Softens fine roof tiles, brick lines, and wires organically even when zoomed to 110%,
+            // with slightly gentler edge softness toward corners.
+            float r1Uv = 0.0020 + 0.0025 * edgeZone;
+            float r2Uv = 0.0039 + 0.0046 * edgeZone;
+            float centerLod = clamp(log2(max(effectiveMinPx * (0.0021 + 0.0016 * edgeZone), 1.0)), 0.0, 2.4);
+            float ring1Lod  = clamp(log2(max(effectiveMinPx * r1Uv * 0.95, 1.0)), 0.0, 2.8);
+            float ring2Lod  = clamp(log2(max(effectiveMinPx * r2Uv * 0.95, 1.0)), 0.0, 3.3);
 
             // Subtle plastic-lens corner lateral chromatic aberration
-            vec2 caShift = dFromCenter * (0.0014 * edgeZone) * invAspect;
-            vec3 centerRgb = vec3(
-                sampleFrameLinearRgbLod(vFrameUv + caShift, 0.0).r,
-                sampleFrameLinearRgbLod(vFrameUv, 0.0).g,
-                sampleFrameLinearRgbLod(vFrameUv - caShift, 0.0).b
+            vec2 caShift = dFromCenter * (0.0018 * edgeZone) * invAspect;
+            vec3 centerSoft = vec3(
+                sampleFrameLinearRgbLod(vFrameUv + caShift, centerLod).r,
+                sampleFrameLinearRgbLod(vFrameUv, centerLod).g,
+                sampleFrameLinearRgbLod(vFrameUv - caShift, centerLod).b
             );
 
-            // Mipmap-assisted silky plastic-lens PSF: gentle center soften + very mild radial edge blur
-            float radiusUv = 0.0019 + 0.0038 * edgeZone;
-            float softLod = clamp(log2(max(effectiveMinPx * radiusUv * 0.95, 1.0)), 0.0, 3.0);
-            vec2 softStep = vec2(radiusUv) * invAspect;
-            vec3 ringAvg = (
-                sampleFrameLinearRgbLod(vFrameUv + vec2( softStep.x,  softStep.y), softLod) +
-                sampleFrameLinearRgbLod(vFrameUv + vec2(-softStep.x,  softStep.y), softLod) +
-                sampleFrameLinearRgbLod(vFrameUv + vec2( softStep.x, -softStep.y), softLod) +
-                sampleFrameLinearRgbLod(vFrameUv + vec2(-softStep.x, -softStep.y), softLod) +
-                sampleFrameLinearRgbLod(vFrameUv + vec2( softStep.x * 1.15, 0.0), softLod) +
-                sampleFrameLinearRgbLod(vFrameUv - vec2( softStep.x * 1.15, 0.0), softLod) +
-                sampleFrameLinearRgbLod(vFrameUv + vec2( 0.0, softStep.y * 1.15), softLod) +
-                sampleFrameLinearRgbLod(vFrameUv - vec2( 0.0, softStep.y * 1.15), softLod)
-            ) * 0.125;
-            float softMix = clamp(uDiffusionSoftness * 0.44 + edgeZone * 0.30, 0.0, 0.72);
-            vec3 opticRgb = mix(centerRgb, ringAvg, softMix);
+            vec2 s1 = vec2(r1Uv) * invAspect;
+            vec3 ring1 = 0.25 * (
+                sampleFrameLinearRgbLod(vFrameUv + vec2( s1.x,  s1.y), ring1Lod) +
+                sampleFrameLinearRgbLod(vFrameUv + vec2(-s1.x,  s1.y), ring1Lod) +
+                sampleFrameLinearRgbLod(vFrameUv + vec2( s1.x, -s1.y), ring1Lod) +
+                sampleFrameLinearRgbLod(vFrameUv + vec2(-s1.x, -s1.y), ring1Lod)
+            );
 
-            // Enhanced dreamy Polaroid Orton-style wide glow & creamy highlight bloom
+            vec2 s2 = vec2(r2Uv) * invAspect;
+            vec3 ring2 = 0.125 * (
+                sampleFrameLinearRgbLod(vFrameUv + vec2( s2.x,  0.0), ring2Lod) +
+                sampleFrameLinearRgbLod(vFrameUv - vec2( s2.x,  0.0), ring2Lod) +
+                sampleFrameLinearRgbLod(vFrameUv + vec2( 0.0,  s2.y), ring2Lod) +
+                sampleFrameLinearRgbLod(vFrameUv - vec2( 0.0,  s2.y), ring2Lod) +
+                sampleFrameLinearRgbLod(vFrameUv + vec2( s2.x * 0.71,  s2.y * 0.71), ring2Lod) +
+                sampleFrameLinearRgbLod(vFrameUv + vec2(-s2.x * 0.71,  s2.y * 0.71), ring2Lod) +
+                sampleFrameLinearRgbLod(vFrameUv + vec2( s2.x * 0.71, -s2.y * 0.71), ring2Lod) +
+                sampleFrameLinearRgbLod(vFrameUv + vec2(-s2.x * 0.71, -s2.y * 0.71), ring2Lod)
+            );
+
+            // Pure smooth Gaussian disc blend (0% harsh digital micro-sharpness passes through)
+            vec3 opticRgb = centerSoft * 0.22 + ring1 * 0.42 + ring2 * 0.36;
+
+            // Dreamy Polaroid Orton-style wide glow & creamy highlight bloom
             float bloomLod = clamp(log2(max(effectiveMinPx * 0.0085, 1.0)), 0.0, 3.8);
             vec2 bStep1 = vec2(0.0095) * invAspect;
             vec2 bStep2 = vec2(0.0220) * invAspect;
@@ -559,7 +646,7 @@ object PolaroidShaderSources {
                 (rgbHighlightExcess(d5, uBloomThreshold) + rgbHighlightExcess(d6, uBloomThreshold) +
                  rgbHighlightExcess(d7, uBloomThreshold) + rgbHighlightExcess(d8, uBloomThreshold)) * 0.10;
 
-            float dreamWeight = 0.18 * uDiffusionSoftness;
+            float dreamWeight = 0.20 * uDiffusionSoftness;
             vec3 dreamyRgb = mix(opticRgb, max(opticRgb, dreamBlur * 1.06), dreamWeight);
             float vig = applyPolaroidVignette(vFrameUv);
             vec3 litRgb = (dreamyRgb + uHalationTint * (hAccum * uBloomStrength)) * vig;

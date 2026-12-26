@@ -116,6 +116,9 @@ object GlUtils {
         setUniform1f(program, "uShadowLiftDrift", variation.shadowLiftDrift)
         setUniform1f(program, "uHighlightCreamDrift", variation.highlightCreamDrift)
         setUniform1f(program, "uEdgeBleedStrength", variation.edgeBleedStrength)
+        setUniform1f(program, "uEdgeSealStrength", variation.edgeSealStrength)
+        setUniform1f(program, "uPodBandStrength", variation.podBandStrength)
+        setUniform1f(program, "uPodBandSign", variation.podBandSign)
         setUniform1f(program, "uRollerLineStrength", variation.rollerLineStrength)
         setUniform1f(program, "uRollerLineY", variation.rollerLineY)
         setUniform1f(program, "uMicroSpeckleStrength", variation.microSpeckleStrength)
@@ -125,7 +128,8 @@ object GlUtils {
             ChemicalArtifactMode.FEATHERED_SPREAD -> 2.0f
             ChemicalArtifactMode.UNSPREAD_CORNER -> 3.0f
             ChemicalArtifactMode.BOTTOM_OPACIFICATION -> 4.0f
-            ChemicalArtifactMode.CHEMICAL_HAZE_CORNER -> 5.0f
+            ChemicalArtifactMode.EMULSION_PATCH_BLISTER -> 5.0f
+            ChemicalArtifactMode.EMERALD_POOL_SEAL -> 6.0f
         }
         setUniform1f(program, "uArtifactMode", modeFloat)
         setUniform1f(program, "uArtifactCorner", variation.artifactCorner.toFloat())

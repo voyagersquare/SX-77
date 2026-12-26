@@ -30,26 +30,30 @@ data class PolaroidFrameTone(
 )
 
 /**
- * Organic chemical artifact character for a single Polaroid SX-70 development.
+ * Authentic Polaroid TZ Artistic / SX-70 chemical artifact modes inspired by real expired & artistic packs,
+ * rendered at ~60% tasteful intensity and randomized per shot.
  */
 enum class ChemicalArtifactMode {
-    /** Clean development (zero corner/roller defects). */
+    /** Clean development (zero corner/patch defects). */
     NONE,
-    /** Subtle horizontal roller pressure line, micro-speckles, and smooth chemical edge bleed. */
+    /** Subtle horizontal roller pressure line, micro-speckles, and organic edge bleed. */
     SUBTLE_ROLLER_SPECKLE,
-    /** Classic TZ Artistic feathered crystalline white reagent spread ("snowflake") in a corner. */
+    /** Feathered crystalline white reagent spread ("snowflake") tucked in a corner. */
     FEATHERED_SPREAD,
-    /** Unspread dark-brown reagent triangle/arc in a corner with frosty crystalline rim. */
+    /** Unspread dark-brown reagent corner flap with frosty white rim. */
     UNSPREAD_CORNER,
-    /** Soft bottom light-leak / opacification flames rising from the bottom emulsion edge. */
+    /** Bottom opacification light-leak flames along the lower emulsion edge. */
     BOTTOM_OPACIFICATION,
-    /** Dreamy warm-amber / emerald chemical fog wash tucked gently into a corner. */
-    CHEMICAL_HAZE_CORNER
+    /** Organic milky-pink/chalky-cream emulsion blister patches & frosted grain near a corner/edge. */
+    EMULSION_PATCH_BLISTER,
+    /** Cloudy dark emerald-olive reagent pooling & ragged seal edge in an upper corner. */
+    EMERALD_POOL_SEAL
 }
 
 /**
  * Per-shot organic variation making consecutive SX-77 photographs noticeably distinct,
- * faithfully reproducing real Polaroid TZ Artistic pack-to-pack chemical & frame diversity.
+ * faithfully reproducing real Polaroid TZ Artistic pack-to-pack chemistry, 3-pod spread,
+ * perimeter oxidation, emulsion patches, and varied non-white plastic frames.
  */
 data class PolaroidShotVariation(
     val seed: Long,
@@ -59,18 +63,24 @@ data class PolaroidShotVariation(
     val shadowLiftDrift: Float,
     /** Subtle warm/cool highlight cream drift. */
     val highlightCreamDrift: Float,
-    /** Smooth liquid yellow-olive / emerald chemical edge bleed around the emulsion border. */
+    /** Double-rim oxidized yellow-gold + deep emerald chemical edge bleed strength [0..0.75]. */
     val edgeBleedStrength: Float,
+    /** Ragged icy-white/dark-green mylar seal edge notches along top/bottom rim [0..0.65]. */
+    val edgeSealStrength: Float,
+    /** Soft vertical 3-pod Polaroid reagent spread band strength [0..0.60] (0 = even spread). */
+    val podBandStrength: Float,
+    /** +1 -> brighter/cooler center pod (like real SX-70 packs); -1 -> slightly denser center pod. */
+    val podBandSign: Float,
     /** Faint horizontal roller line strength (0 = none) & vertical position [0.20..0.80]. */
     val rollerLineStrength: Float,
     val rollerLineY: Float,
     /** Fine white micro-speckle dust density (0 = none). */
     val microSpeckleStrength: Float,
-    /** Primary chemical artifact mode (NONE on ~18% of shots, subtle on ~34%, artistic on ~48%). */
+    /** Primary chemical artifact mode (NONE on ~16% of shots, subtle on ~26%, artistic on ~58%). */
     val artifactMode: ChemicalArtifactMode,
-    /** Corner index (0=TL, 1=TR, 2=BL, 3=BR) for localized spread artifacts. */
+    /** Corner index (0=TL, 1=TR, 2=BL, 3=BR) for localized spread/patch/pool artifacts. */
     val artifactCorner: Int,
-    /** Normalized artifact scale [0.065..0.165] keeping corner defects organic and tasteful. */
+    /** Normalized artifact scale [0.09..0.22] calibrated to ~60% tasteful intensity. */
     val artifactScale: Float,
     /** Randomized non-pure-white Polaroid SX-70 plastic frame tone. */
     val frameTone: PolaroidFrameTone
@@ -82,7 +92,10 @@ data class PolaroidShotVariation(
             yellowGreenDrift = 0.0f,
             shadowLiftDrift = 0.0f,
             highlightCreamDrift = 0.0f,
-            edgeBleedStrength = 0.14f,
+            edgeBleedStrength = 0.16f,
+            edgeSealStrength = 0.0f,
+            podBandStrength = 0.0f,
+            podBandSign = 1.0f,
             rollerLineStrength = 0.0f,
             rollerLineY = 0.5f,
             microSpeckleStrength = 0.0f,
@@ -115,59 +128,67 @@ data class PolaroidShotVariation(
             val shadowLiftDrift = liftBlend * profile.shadowLiftDriftRange
             val highlightCreamDrift = (rng.nextFloat() * 2f - 1f) * 0.055f
 
-            // 3. Higher frequency organic chemical artifacts (~18% clean, ~34% subtle, ~48% classic TZ Artistic)
+            // 3. Authentic Polaroid TZ Artistic artifact mix (~16% clean, ~26% subtle, ~58% artistic at ~60% intensity)
             val roll = rng.nextFloat()
-            val cleanThreshold = (1.0f - profile.artifactProbability).coerceIn(0.12f, 0.45f)
-            val subtleThreshold = cleanThreshold + (1.0f - cleanThreshold) * 0.42f
+            val cleanThreshold = (1.0f - profile.artifactProbability).coerceIn(0.12f, 0.38f)
+            val subtleThreshold = cleanThreshold + (1.0f - cleanThreshold) * 0.32f
 
             val artifactMode: ChemicalArtifactMode
             val edgeBleedStrength: Float
+            val edgeSealStrength: Float
+            val podBandStrength: Float
             val rollerLineStrength: Float
             val microSpeckleStrength: Float
             val artifactScale: Float
 
             when {
                 roll < cleanThreshold -> {
-                    // Clean frame (no corner defects), occasional very subtle edge warmth
+                    // Clean frame (no heavy artifacts, optional very gentle perimeter warmth)
                     artifactMode = ChemicalArtifactMode.NONE
-                    edgeBleedStrength = if (rng.nextFloat() < 0.45f) 0.08f + rng.nextFloat() * 0.16f else 0.0f
+                    edgeBleedStrength = if (rng.nextFloat() < 0.45f) 0.10f + rng.nextFloat() * 0.18f else 0.0f
+                    edgeSealStrength = 0.0f
+                    podBandStrength = if (rng.nextFloat() < 0.25f) 0.14f + rng.nextFloat() * 0.16f else 0.0f
                     rollerLineStrength = 0.0f
                     microSpeckleStrength = 0.0f
                     artifactScale = 0.0f
                 }
 
                 roll < subtleThreshold -> {
-                    // Subtle instant character: roller pressure streak, micro-speckles, smooth edge bleed
+                    // Subtle SX-70 character: 3-pod vertical spread, yellow-emerald rim, roller streak, micro specks
                     artifactMode = ChemicalArtifactMode.SUBTLE_ROLLER_SPECKLE
-                    edgeBleedStrength = 0.18f + rng.nextFloat() * 0.34f
-                    rollerLineStrength = if (rng.nextFloat() < 0.65f) 0.24f + rng.nextFloat() * 0.36f else 0.0f
-                    microSpeckleStrength = if (rng.nextFloat() < 0.70f) 0.28f + rng.nextFloat() * 0.44f else 0.0f
+                    edgeBleedStrength = 0.28f + rng.nextFloat() * 0.34f
+                    edgeSealStrength = if (rng.nextFloat() < 0.55f) 0.18f + rng.nextFloat() * 0.28f else 0.0f
+                    podBandStrength = if (rng.nextFloat() < 0.62f) 0.22f + rng.nextFloat() * 0.32f else 0.0f
+                    rollerLineStrength = if (rng.nextFloat() < 0.55f) 0.20f + rng.nextFloat() * 0.32f else 0.0f
+                    microSpeckleStrength = if (rng.nextFloat() < 0.72f) 0.28f + rng.nextFloat() * 0.40f else 0.0f
                     artifactScale = 0.0f
                 }
 
                 else -> {
-                    // Classic Polaroid TZ Artistic chemical character (procedural & organic)
+                    // Classic Polaroid TZ Artistic chemical artifacts calibrated to ~60% tasteful strength
                     val artPick = rng.nextFloat()
                     artifactMode = when {
-                        artPick < 0.34f -> ChemicalArtifactMode.FEATHERED_SPREAD
-                        artPick < 0.62f -> ChemicalArtifactMode.UNSPREAD_CORNER
-                        artPick < 0.82f -> ChemicalArtifactMode.BOTTOM_OPACIFICATION
-                        else -> ChemicalArtifactMode.CHEMICAL_HAZE_CORNER
+                        artPick < 0.28f -> ChemicalArtifactMode.EMULSION_PATCH_BLISTER
+                        artPick < 0.54f -> ChemicalArtifactMode.EMERALD_POOL_SEAL
+                        artPick < 0.72f -> ChemicalArtifactMode.FEATHERED_SPREAD
+                        artPick < 0.87f -> ChemicalArtifactMode.UNSPREAD_CORNER
+                        else -> ChemicalArtifactMode.BOTTOM_OPACIFICATION
                     }
-                    edgeBleedStrength = 0.22f + rng.nextFloat() * 0.42f
-                    rollerLineStrength = if (rng.nextFloat() < 0.55f) 0.20f + rng.nextFloat() * 0.34f else 0.0f
-                    microSpeckleStrength = if (rng.nextFloat() < 0.60f) 0.24f + rng.nextFloat() * 0.38f else 0.0f
-                    artifactScale = 0.075f + rng.nextFloat() * 0.090f
+                    edgeBleedStrength = 0.36f + rng.nextFloat() * 0.38f
+                    edgeSealStrength = if (rng.nextFloat() < 0.75f) 0.26f + rng.nextFloat() * 0.36f else 0.0f
+                    podBandStrength = if (rng.nextFloat() < 0.58f) 0.24f + rng.nextFloat() * 0.36f else 0.0f
+                    rollerLineStrength = if (rng.nextFloat() < 0.45f) 0.18f + rng.nextFloat() * 0.28f else 0.0f
+                    microSpeckleStrength = if (rng.nextFloat() < 0.70f) 0.28f + rng.nextFloat() * 0.42f else 0.0f
+                    artifactScale = 0.10f + rng.nextFloat() * 0.11f
                 }
             }
 
+            val podBandSign = if (rng.nextFloat() < 0.68f) 1.0f else -1.0f
             val rollerLineY = 0.20f + rng.nextFloat() * 0.60f
-            // In glReadPixels -> Android Bitmap, GL y=0 is TOP and GL y=1 is BOTTOM.
-            // Keep UNSPREAD_CORNER in top corners (0=TL, 1=TR) as on real SX-70 packs, other modes any corner.
-            val artifactCorner = if (artifactMode == ChemicalArtifactMode.UNSPREAD_CORNER) {
-                if (rng.nextBoolean()) 0 else 1
-            } else {
-                rng.nextInt(4)
+            val artifactCorner = when (artifactMode) {
+                ChemicalArtifactMode.UNSPREAD_CORNER,
+                ChemicalArtifactMode.EMERALD_POOL_SEAL -> if (rng.nextBoolean()) 0 else 1
+                else -> rng.nextInt(4)
             }
 
             // 4. Widely varied non-pure-white vintage Polaroid plastic frame tone on EVERY shot
@@ -179,6 +200,9 @@ data class PolaroidShotVariation(
                 shadowLiftDrift = shadowLiftDrift,
                 highlightCreamDrift = highlightCreamDrift,
                 edgeBleedStrength = edgeBleedStrength,
+                edgeSealStrength = edgeSealStrength,
+                podBandStrength = podBandStrength,
+                podBandSign = podBandSign,
                 rollerLineStrength = rollerLineStrength,
                 rollerLineY = rollerLineY,
                 microSpeckleStrength = microSpeckleStrength,
@@ -193,7 +217,6 @@ data class PolaroidShotVariation(
             val pick = rng.nextFloat()
             return when {
                 pick < 0.26f -> {
-                    // Light cool/neutral silver-grey plastic (#E2E4E5 .. #ECEEED)
                     val v = 0.875f + rng.nextFloat() * 0.052f
                     val coolShift = (rng.nextFloat() - 0.30f) * 0.014f
                     PolaroidFrameTone(
@@ -208,7 +231,6 @@ data class PolaroidShotVariation(
                 }
 
                 pick < 0.54f -> {
-                    // Clearly darker matte dove/slate grey plastic (#B9BCBC .. #CFD2D2)
                     val v = 0.725f + rng.nextFloat() * 0.088f
                     val tint = (rng.nextFloat() - 0.5f) * 0.014f
                     PolaroidFrameTone(
@@ -223,7 +245,6 @@ data class PolaroidShotVariation(
                 }
 
                 pick < 0.80f -> {
-                    // Warm brownish-grey-white / aged cream-taupe plastic (#DFD4C4 .. #ECE2D2)
                     val base = 0.840f + rng.nextFloat() * 0.062f
                     val warmth = 0.036f + rng.nextFloat() * 0.032f
                     PolaroidFrameTone(
@@ -238,7 +259,6 @@ data class PolaroidShotVariation(
                 }
 
                 else -> {
-                    // Deeper weathered brownish-grey / antique taupe plastic (#C5BBB0 .. #D7CDC0)
                     val base = 0.755f + rng.nextFloat() * 0.072f
                     val warmth = 0.032f + rng.nextFloat() * 0.028f
                     PolaroidFrameTone(

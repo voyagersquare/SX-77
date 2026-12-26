@@ -29,18 +29,23 @@ class PolaroidShotVariationAndFrameTest {
         assertTrue("Expected cooler petrol-teal shots", samples.any { it.yellowGreenDrift < -0.25f })
         assertTrue("Expected stronger yellow-green shots", samples.any { it.yellowGreenDrift > 0.35f })
 
-        // Higher-frequency artifact distribution (~18% clean, ~34% subtle, ~48% classic TZ Artistic)
+        // Higher-frequency artifact distribution (~16% clean, ~26% subtle, ~58% classic TZ Artistic)
         val cleanCount = samples.count { it.artifactMode == ChemicalArtifactMode.NONE }
         val subtleCount = samples.count { it.artifactMode == ChemicalArtifactMode.SUBTLE_ROLLER_SPECKLE }
         val artisticCount = samples.count {
             it.artifactMode == ChemicalArtifactMode.FEATHERED_SPREAD ||
                 it.artifactMode == ChemicalArtifactMode.UNSPREAD_CORNER ||
                 it.artifactMode == ChemicalArtifactMode.BOTTOM_OPACIFICATION ||
-                it.artifactMode == ChemicalArtifactMode.CHEMICAL_HAZE_CORNER
+                it.artifactMode == ChemicalArtifactMode.EMULSION_PATCH_BLISTER ||
+                it.artifactMode == ChemicalArtifactMode.EMERALD_POOL_SEAL
         }
         assertTrue("Expected at least 10% completely clean shots, got $cleanCount/240", cleanCount >= 24)
-        assertTrue("Expected subtle artifact shots, got $subtleCount/240", subtleCount >= 40)
-        assertTrue("Expected frequent classic artistic artifact shots, got $artisticCount/240", artisticCount >= 80)
+        assertTrue("Expected subtle artifact shots, got $subtleCount/240", subtleCount >= 35)
+        assertTrue("Expected frequent classic artistic artifact shots, got $artisticCount/240", artisticCount >= 100)
+        assertTrue("Expected 3-pod vertical spread bands on some shots", samples.any { it.podBandStrength > 0.25f })
+        assertTrue("Expected ragged mylar edge seal on some shots", samples.any { it.edgeSealStrength > 0.25f })
+        assertTrue("Expected emulsion patch blisters", samples.any { it.artifactMode == ChemicalArtifactMode.EMULSION_PATCH_BLISTER })
+        assertTrue("Expected emerald corner pooling", samples.any { it.artifactMode == ChemicalArtifactMode.EMERALD_POOL_SEAL })
 
         // Frame plastic tone spans all 4 non-pure-white families
         val families = samples.map { it.frameTone.family }.toSet()
