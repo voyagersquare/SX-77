@@ -1,0 +1,3 @@
+-keep class com.voyagersquare.sx77.film.** { *; }
+-keep class com.voyagersquare.sx77.gl.** { *; }
+-dontwarn androidx.exifinterface.**

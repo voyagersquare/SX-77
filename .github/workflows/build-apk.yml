@@ -1,0 +1,54 @@
+name: Build SX-77 Android APK
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build compact signed APK
+        run: ./gradlew assembleRelease
+
+      - name: Prepare APK filename
+        run: cp app/build/outputs/apk/release/app-release.apk SX-77.apk
+
+      - name: Upload SX-77 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SX-77-apk
+          path: SX-77.apk
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          APK_NAME="SX-77-${TAG}.apk"
+          cp SX-77.apk "${APK_NAME}"
+          gh release create "${TAG}" "${APK_NAME}" \
+            --title "SX-77 ${TAG}" \
+            --notes "SX-77 Android Polaroid SX-70 instant film emulator for Xiaomi 17T Pro."
