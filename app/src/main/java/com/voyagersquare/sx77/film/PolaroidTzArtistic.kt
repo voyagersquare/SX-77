@@ -43,49 +43,49 @@ object PolaroidTzArtistic {
         nominalIso = 100,
         isColor = true,
         accentColorArgb = 0xFF478E82, // Signature TZ Artistic petrol-emerald accent
-        // Soft-to-medium instant contrast with lifted velvety shadow floor & creamy rolled highlights
+        // Soft-to-medium instant contrast with lifted velvety shadow floor & dreamy highlight roll-off
         exposureScale = 1.08f,
         toeStrength = 0.14f,
-        contrast = 1.18f,
+        contrast = 1.16f,
         pivot = 0.46f,
-        shoulderRollOff = 0.28f,
-        blackFloor = 0.082f,
+        shoulderRollOff = 0.29f,
+        blackFloor = 0.088f,
         whitePoint = 0.915f,
-        // Authentic SX-70 dye-diffusion softness & dreamy glow (no harsh 35mm grain!)
-        diffusionSoftness = 0.34f,
-        mottleStrength = 0.026f,
+        // Gentle plastic-lens softness + enhanced dreamy Orton-like Polaroid highlight glow
+        diffusionSoftness = 0.46f,
+        mottleStrength = 0.028f,
         mottleDensityCells = 520.0f,
-        colorMottleChroma = 0.32f,
-        bloomStrength = 0.24f,
-        bloomThreshold = 0.68f,
+        colorMottleChroma = 0.34f,
+        bloomStrength = 0.36f,
+        bloomThreshold = 0.54f,
         halationTintR = 1.00f,
-        halationTintG = 0.96f,
-        halationTintB = 0.72f,
-        vignetteStrength = 0.26f,
-        // Signature Polaroid TZ Artistic split-tone color science
+        halationTintG = 0.97f,
+        halationTintB = 0.70f,
+        vignetteStrength = 0.28f,
+        // Signature Polaroid TZ Artistic split-tone color science (slightly more expressive yellow-green & teal)
         colorMatrix = TZ_ARTISTIC_DYE_MATRIX,
         channelGammaR = 1.04f, // Softens shadows in red -> rich petrol-teal shadow separation
-        channelGammaG = 0.97f, // Subtle olive-green instant midtone presence
-        channelGammaB = 1.01f, // Balanced cool shadows + warm vanilla highlights
-        saturation = 0.85f,
-        warmYellowShift = 0.22f,
-        cyanSkyBias = 0.42f,
-        // Lifted petrol-teal / cyan-emerald shadows (measured avg H = 184.3°)
-        shadowTintR = -0.024f,
-        shadowTintG = 0.104f,
-        shadowTintB = 0.152f,
-        // Instant yellow-green / olive veil across midtones (measured avg H = 93°)
-        midtoneTintR = 0.008f,
-        midtoneTintG = 0.022f,
-        midtoneTintB = -0.028f,
-        // Warm vintage vanilla-cream highlights (measured avg H = 50.8°)
-        paperTintR = 0.985f,
-        paperTintG = 0.965f,
-        paperTintB = 0.790f,
-        // Organic per-shot chemistry drift (some frames cooler teal, some noticeably yellow-green!)
-        yellowGreenDriftMin = -0.38f,
-        yellowGreenDriftMax = 0.48f,
-        shadowLiftDriftRange = 0.032f,
-        artifactProbability = 0.70f
+        channelGammaG = 0.96f, // More expressive olive/emerald instant presence
+        channelGammaB = 1.02f, // Richer warm creamy-yellow highlights & cool teal shadows
+        saturation = 0.89f,
+        warmYellowShift = 0.28f,
+        cyanSkyBias = 0.46f,
+        // Lifted petrol-teal / cyan-emerald shadows (measured avg H ≈ 176°–190°)
+        shadowTintR = -0.030f,
+        shadowTintG = 0.118f,
+        shadowTintB = 0.160f,
+        // Expressive yellow-green / olive veil across midtones
+        midtoneTintR = 0.010f,
+        midtoneTintG = 0.032f,
+        midtoneTintB = -0.038f,
+        // Warm vintage vanilla-cream / pale lemon highlights
+        paperTintR = 0.988f,
+        paperTintG = 0.972f,
+        paperTintB = 0.748f,
+        // Wider & more frequent organic per-shot chemistry drift and chemical artifacts
+        yellowGreenDriftMin = -0.42f,
+        yellowGreenDriftMax = 0.56f,
+        shadowLiftDriftRange = 0.042f,
+        artifactProbability = 0.82f
     )
 }

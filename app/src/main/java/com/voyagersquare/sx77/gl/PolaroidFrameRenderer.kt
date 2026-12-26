@@ -126,8 +126,8 @@ object PolaroidFrameRenderer {
         val invW = 1f / w.coerceAtLeast(1)
         val invH = 1f / h.coerceAtLeast(1)
 
-        // Embossed diagonal micro-weave scale (normalized to print width so texture looks consistent)
-        val weavePeriod = (w / 160f).coerceAtLeast(2.5f)
+        // Subtle Polaroid satin-plastic micro-grain (crisp laminate, never blurred by the camera lens)
+        val sheenPeriod = (w / 240f).coerceAtLeast(2.2f)
 
         for (y in 0 until h) {
             val ny = y * invH
@@ -142,24 +142,24 @@ object PolaroidFrameRenderer {
                 val nx = x * invW
                 val edgeX = minOf(nx, 1f - nx)
 
-                // Fast deterministic fine paper grain hash
+                // Ultra-fine matte-satin plastic micro-speckle
                 var hVal = (x * 374761393) xor (y * 668265263) xor (seed * 1442695041)
                 hVal = (hVal xor (hVal ushr 13)) * 1274126177
                 val fineNoise = (((hVal ushr 24) and 0xFF) / 255f) - 0.5f
 
-                // Authentic Polaroid chin subtle diagonal linen/matte embossing pattern
-                val diag1 = abs((((x + y) / weavePeriod) % 2f) - 1f) - 0.5f
-                val diag2 = abs((((x - y + h) / weavePeriod) % 2f) - 1f) - 0.5f
-                val emboss = (diag1 + diag2) * 0.28f
+                // Very delicate Polaroid laminate micro-embossing (noticeably smoother than fabric)
+                val diag1 = abs((((x + y) / sheenPeriod) % 2f) - 1f) - 0.5f
+                val diag2 = abs((((x - y + h) / sheenPeriod) % 2f) - 1f) - 0.5f
+                val satinMicro = (diag1 + diag2) * 0.14f
 
-                // Gentle large-scale unevenness / scanner falloff across the cardstock
-                val broadShift = ((nx - 0.5f) * 0.35f + (ny - 0.45f) * 0.45f) * ageAmp
-                val edgeDarken = (1f - (minOf(edgeX, edgeY) / 0.08f).coerceIn(0f, 1f)) * ageAmp * 0.85f
+                // Gentle plastic sheen gradient + faint vintage edge darkening
+                val broadShift = ((nx - 0.5f) * 0.40f + (ny - 0.45f) * 0.50f) * ageAmp
+                val edgeDarken = (1f - (minOf(edgeX, edgeY) / 0.06f).coerceIn(0f, 1f)) * ageAmp * 0.75f
 
-                val delta = (fineNoise * 0.72f + emboss) * texAmp - broadShift - edgeDarken
-                val r = (baseR + delta).roundToInt().coerceIn(150, 246)
-                val g = (baseG + delta * 0.98f).roundToInt().coerceIn(148, 246)
-                val b = (baseB + delta * 0.94f).roundToInt().coerceIn(142, 246)
+                val delta = (fineNoise * 0.85f + satinMicro) * texAmp - broadShift - edgeDarken
+                val r = (baseR + delta).roundToInt().coerceIn(145, 244)
+                val g = (baseG + delta * 0.98f).roundToInt().coerceIn(144, 244)
+                val b = (baseB + delta * 0.94f).roundToInt().coerceIn(138, 244)
 
                 rowBuf[x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
             }

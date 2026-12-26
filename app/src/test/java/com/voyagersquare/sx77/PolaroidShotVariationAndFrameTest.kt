@@ -26,26 +26,28 @@ class PolaroidShotVariationAndFrameTest {
         )
 
         // Yellow-green drift spans both cooler petrol-teal and noticeably greener-yellow shots
-        assertTrue("Expected cooler petrol-teal shots", samples.any { it.yellowGreenDrift < -0.15f })
-        assertTrue("Expected stronger yellow-green shots", samples.any { it.yellowGreenDrift > 0.22f })
+        assertTrue("Expected cooler petrol-teal shots", samples.any { it.yellowGreenDrift < -0.25f })
+        assertTrue("Expected stronger yellow-green shots", samples.any { it.yellowGreenDrift > 0.35f })
 
-        // Artifact distribution includes clean shots (NONE), subtle shots, and classic TZ Artistic shots
+        // Higher-frequency artifact distribution (~18% clean, ~34% subtle, ~48% classic TZ Artistic)
         val cleanCount = samples.count { it.artifactMode == ChemicalArtifactMode.NONE }
         val subtleCount = samples.count { it.artifactMode == ChemicalArtifactMode.SUBTLE_ROLLER_SPECKLE }
         val artisticCount = samples.count {
             it.artifactMode == ChemicalArtifactMode.FEATHERED_SPREAD ||
                 it.artifactMode == ChemicalArtifactMode.UNSPREAD_CORNER ||
-                it.artifactMode == ChemicalArtifactMode.BOTTOM_OPACIFICATION
+                it.artifactMode == ChemicalArtifactMode.BOTTOM_OPACIFICATION ||
+                it.artifactMode == ChemicalArtifactMode.CHEMICAL_HAZE_CORNER
         }
-        assertTrue("Expected at least 15% completely clean shots, got $cleanCount/240", cleanCount >= 36)
+        assertTrue("Expected at least 10% completely clean shots, got $cleanCount/240", cleanCount >= 24)
         assertTrue("Expected subtle artifact shots, got $subtleCount/240", subtleCount >= 40)
-        assertTrue("Expected classic artistic artifact shots, got $artisticCount/240", artisticCount >= 30)
+        assertTrue("Expected frequent classic artistic artifact shots, got $artisticCount/240", artisticCount >= 80)
 
-        // Frame cardstock tone spans all 3 families (light grey, darker grey, warm brownish-grey)
+        // Frame plastic tone spans all 4 non-pure-white families
         val families = samples.map { it.frameTone.family }.toSet()
         assertTrue(FrameToneFamily.LIGHT_GREY in families)
         assertTrue(FrameToneFamily.DARKER_GREY in families)
         assertTrue(FrameToneFamily.WARM_BROWN_GREY in families)
+        assertTrue(FrameToneFamily.AGED_TAUPE_GREY in families)
 
         // Frame is NEVER sterile pure white (#FFFFFF)
         for (s in samples) {
@@ -55,8 +57,11 @@ class PolaroidShotVariationAndFrameTest {
             assertTrue("Frame B must stay off-white/greyish (<0.95), got ${f.baseB}", f.baseB < 0.95f)
         }
 
-        // Warm brownish-grey family clearly has R > B
-        val warmFrames = samples.filter { it.frameTone.family == FrameToneFamily.WARM_BROWN_GREY }
+        // Warm brownish-grey families clearly have R > B
+        val warmFrames = samples.filter {
+            it.frameTone.family == FrameToneFamily.WARM_BROWN_GREY ||
+                it.frameTone.family == FrameToneFamily.AGED_TAUPE_GREY
+        }
         assertTrue(warmFrames.all { it.frameTone.baseR > it.frameTone.baseB + 0.03f })
     }
 

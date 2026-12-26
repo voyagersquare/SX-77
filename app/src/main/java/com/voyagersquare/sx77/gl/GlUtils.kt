@@ -125,6 +125,7 @@ object GlUtils {
             ChemicalArtifactMode.FEATHERED_SPREAD -> 2.0f
             ChemicalArtifactMode.UNSPREAD_CORNER -> 3.0f
             ChemicalArtifactMode.BOTTOM_OPACIFICATION -> 4.0f
+            ChemicalArtifactMode.CHEMICAL_HAZE_CORNER -> 5.0f
         }
         setUniform1f(program, "uArtifactMode", modeFloat)
         setUniform1f(program, "uArtifactCorner", variation.artifactCorner.toFloat())
