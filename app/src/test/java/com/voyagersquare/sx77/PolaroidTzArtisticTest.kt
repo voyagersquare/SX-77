@@ -14,7 +14,7 @@ class PolaroidTzArtisticTest {
 
     @Test
     fun polaroidTzArtisticIsRegisteredInCatalogAtIso100() {
-        assertEquals(1, PolaroidFilmCatalog.all.size)
+        assertEquals(2, PolaroidFilmCatalog.all.size)
         assertEquals(tz.id, PolaroidFilmCatalog.byId(PolaroidTzArtistic.ID).id)
         assertEquals("TZ ARTISTIC", tz.code)
         assertEquals("POLAROID TZ ARTISTIC", tz.displayName)

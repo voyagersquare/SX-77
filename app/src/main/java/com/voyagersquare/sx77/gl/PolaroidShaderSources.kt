@@ -39,6 +39,7 @@ object PolaroidShaderSources {
         uniform float uSaturation;
         uniform float uWarmYellowShift;
         uniform float uCyanSkyBias;
+        uniform float uRedPopBoost;
         uniform vec3 uShadowTint;
         uniform vec3 uMidtoneTint;
         uniform vec3 uPaperTint;
@@ -299,14 +300,14 @@ object PolaroidShaderSources {
 
             // 2. Characteristic instant tone curve with per-shot organic lift & contrast variation
             float effBlackFloor = clamp(uBlackFloor + lift, 0.02, 0.22);
-            float effContrast = clamp(uContrast - lift * 2.4, 0.90, 1.45);
+            float effContrast = clamp(uContrast - lift * 2.4, 0.82, 1.45);
             vec3 col = vec3(
                 applyPolaroidToneCurve(dyeRgb.r, effBlackFloor, effContrast),
                 applyPolaroidToneCurve(dyeRgb.g, effBlackFloor, effContrast),
                 applyPolaroidToneCurve(dyeRgb.b, effBlackFloor, effContrast)
             );
 
-            // 3. Hue-selective shifts: creamy mustard yellows & petrol-teal blues
+            // 3. Hue-selective shifts: creamy mustard yellows, cerulean/petrol-teal blues, and velvety crimson reds
             float yellowMask = clamp((min(col.r, col.g) - col.b) * 1.8, 0.0, 1.0);
             col.r += yellowMask * uWarmYellowShift * 0.11;
             col.g += yellowMask * (uWarmYellowShift * 0.04 + max(0.0, yg) * 0.045);
@@ -315,6 +316,13 @@ object PolaroidShaderSources {
             float skyBlueMask = clamp((col.b - col.r) * 1.7, 0.0, 1.0) * smoothstep(0.20, 0.72, luma0);
             col.g += skyBlueMask * uCyanSkyBias * 0.19;
             col.r -= skyBlueMask * uCyanSkyBias * 0.06;
+
+            if (uRedPopBoost > 0.001) {
+                float redMask = clamp((col.r - max(col.g, col.b)) * 2.0, 0.0, 1.0) * smoothstep(0.12, 0.58, col.r);
+                col.r += redMask * uRedPopBoost * 0.13;
+                col.g -= redMask * uRedPopBoost * 0.060;
+                col.b += redMask * uRedPopBoost * 0.012;
+            }
 
             // 4. Expressive yet nostalgic instant-film saturation with gentle highlight softness
             float luma1 = dot(col, vec3(0.299, 0.587, 0.114));
@@ -396,17 +404,17 @@ object PolaroidShaderSources {
             float r2 = clamp(dot(dFromCenter, dFromCenter), 0.0, 1.5);
             float edgeZone = smoothstep(0.18, 1.35, r2);
 
-            // Subtle plastic-lens corner lateral chromatic aberration (photo only)
-            vec2 caShift = dFromCenter * (0.0018 * edgeZone) * invAspect;
+            // Subtle plastic-lens corner lateral chromatic aberration (reduced by 40%, photo only)
+            vec2 caShift = dFromCenter * (0.0011 * edgeZone) * invAspect;
             vec3 centerRgb = vec3(
                 sampleFrameLinearRgb(vFrameUv + caShift).r,
                 sampleFrameLinearRgb(vFrameUv).g,
                 sampleFrameLinearRgb(vFrameUv - caShift).b
             );
 
-            // True Polaroid plastic-lens Gaussian disc optical blur (melts digital sharpness smoothly)
-            vec2 s1 = vec2(0.0020 + 0.0024 * edgeZone) * invAspect;
-            vec2 s2 = vec2(0.0039 + 0.0044 * edgeZone) * invAspect;
+            // Balanced Polaroid plastic-lens Gaussian disc optical blur (-40% from v0.2.1)
+            vec2 s1 = vec2(0.0012 + 0.0014 * edgeZone) * invAspect;
+            vec2 s2 = vec2(0.0023 + 0.0026 * edgeZone) * invAspect;
             vec3 ring1 = 0.25 * (
                 sampleFrameLinearRgb(vFrameUv + vec2( s1.x,  s1.y)) +
                 sampleFrameLinearRgb(vFrameUv + vec2(-s1.x,  s1.y)) +
@@ -419,7 +427,7 @@ object PolaroidShaderSources {
                 sampleFrameLinearRgb(vFrameUv + vec2( 0.0,  s2.y)) +
                 sampleFrameLinearRgb(vFrameUv - vec2( 0.0,  s2.y))
             );
-            vec3 opticRgb = centerRgb * 0.22 + ring1 * 0.44 + ring2 * 0.34;
+            vec3 opticRgb = centerRgb * 0.34 + ring1 * 0.42 + ring2 * 0.24;
 
             // Enhanced dreamy Polaroid Orton-style wide glow & creamy highlight bloom
             vec2 bStep1 = vec2(0.0095) * invAspect;
@@ -586,17 +594,16 @@ object PolaroidShaderSources {
             // Smooth radial edge softness (strictly inside 79x79mm photo — Polaroid plastic frame stays crisp!)
             float edgeZone = smoothstep(0.18, 1.35, r2);
 
-            // True Polaroid plastic-lens low-pass Gaussian disc PSF (ZERO sharp lod-0 digital leak!):
-            // Softens fine roof tiles, brick lines, and wires organically even when zoomed to 110%,
-            // with slightly gentler edge softness toward corners.
-            float r1Uv = 0.0020 + 0.0025 * edgeZone;
-            float r2Uv = 0.0039 + 0.0046 * edgeZone;
-            float centerLod = clamp(log2(max(effectiveMinPx * (0.0021 + 0.0016 * edgeZone), 1.0)), 0.0, 2.4);
-            float ring1Lod  = clamp(log2(max(effectiveMinPx * r1Uv * 0.95, 1.0)), 0.0, 2.8);
-            float ring2Lod  = clamp(log2(max(effectiveMinPx * r2Uv * 0.95, 1.0)), 0.0, 3.3);
+            // Balanced Polaroid plastic-lens low-pass Gaussian disc PSF (-40% from v0.2.1):
+            // Preserves authentic soft Polaroid character without over-blurring mid-sized details.
+            float r1Uv = 0.0012 + 0.0015 * edgeZone;
+            float r2Uv = 0.0023 + 0.0028 * edgeZone;
+            float centerLod = clamp(log2(max(effectiveMinPx * (0.00125 + 0.00095 * edgeZone), 1.0)), 0.0, 1.5);
+            float ring1Lod  = clamp(log2(max(effectiveMinPx * r1Uv * 0.95, 1.0)), 0.0, 1.9);
+            float ring2Lod  = clamp(log2(max(effectiveMinPx * r2Uv * 0.95, 1.0)), 0.0, 2.4);
 
-            // Subtle plastic-lens corner lateral chromatic aberration
-            vec2 caShift = dFromCenter * (0.0018 * edgeZone) * invAspect;
+            // Subtle plastic-lens corner lateral chromatic aberration (-40%)
+            vec2 caShift = dFromCenter * (0.0011 * edgeZone) * invAspect;
             vec3 centerSoft = vec3(
                 sampleFrameLinearRgbLod(vFrameUv + caShift, centerLod).r,
                 sampleFrameLinearRgbLod(vFrameUv, centerLod).g,
@@ -623,8 +630,8 @@ object PolaroidShaderSources {
                 sampleFrameLinearRgbLod(vFrameUv + vec2(-s2.x * 0.71, -s2.y * 0.71), ring2Lod)
             );
 
-            // Pure smooth Gaussian disc blend (0% harsh digital micro-sharpness passes through)
-            vec3 opticRgb = centerSoft * 0.22 + ring1 * 0.42 + ring2 * 0.36;
+            // Balanced smooth Gaussian disc blend (-40% plastic-lens softness)
+            vec3 opticRgb = centerSoft * 0.34 + ring1 * 0.42 + ring2 * 0.24;
 
             // Dreamy Polaroid Orton-style wide glow & creamy highlight bloom
             float bloomLod = clamp(log2(max(effectiveMinPx * 0.0085, 1.0)), 0.0, 3.8);

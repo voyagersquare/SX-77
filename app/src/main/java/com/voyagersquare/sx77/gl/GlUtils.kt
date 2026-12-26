@@ -107,6 +107,7 @@ object GlUtils {
         setUniform1f(program, "uSaturation", profile.saturation)
         setUniform1f(program, "uWarmYellowShift", profile.warmYellowShift)
         setUniform1f(program, "uCyanSkyBias", profile.cyanSkyBias)
+        setUniform1f(program, "uRedPopBoost", profile.redPopBoost)
         setUniform3f(program, "uShadowTint", profile.shadowTintR, profile.shadowTintG, profile.shadowTintB)
         setUniform3f(program, "uMidtoneTint", profile.midtoneTintR, profile.midtoneTintG, profile.midtoneTintB)
         setUniform3f(program, "uPaperTint", profile.paperTintR, profile.paperTintG, profile.paperTintB)

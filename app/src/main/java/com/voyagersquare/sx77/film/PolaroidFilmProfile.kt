@@ -46,6 +46,7 @@ data class PolaroidFilmProfile(
     val saturation: Float = 0.85f,
     val warmYellowShift: Float = 0.22f,
     val cyanSkyBias: Float = 0.42f,
+    val redPopBoost: Float = 0.0f,
     // Split-tone dye chemistry (shadows, midtones, creamy highlight base)
     val shadowTintR: Float = -0.024f,
     val shadowTintG: Float = 0.104f,

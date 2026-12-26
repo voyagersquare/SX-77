@@ -130,7 +130,7 @@ data class PolaroidShotVariation(
 
             // 3. Authentic Polaroid TZ Artistic artifact mix (~16% clean, ~26% subtle, ~58% artistic at ~60% intensity)
             val roll = rng.nextFloat()
-            val cleanThreshold = (1.0f - profile.artifactProbability).coerceIn(0.12f, 0.38f)
+            val cleanThreshold = (1.0f - profile.artifactProbability).coerceIn(0.12f, 0.55f)
             val subtleThreshold = cleanThreshold + (1.0f - cleanThreshold) * 0.32f
 
             val artifactMode: ChemicalArtifactMode
