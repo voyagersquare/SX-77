@@ -131,12 +131,13 @@ object PolaroidShaderSources {
             return clamp(1.0 - uVignetteStrength * r2 * 0.46, 0.66, 1.0);
         }
 
-        // Authentic Polaroid TZ Artistic / SX-70 chemical artifacts calibrated to ~60% tasteful intensity
+        // Authentic Polaroid TZ Artistic / SX-70 / B&W 600 chemical artifacts calibrated to ~60% tasteful intensity
         // Note: in Android Bitmap glReadPixels output, uv.y=0 is TOP and uv.y=1 is BOTTOM.
         vec3 applyPolaroidChemicalArtifacts(vec3 col, vec2 uv) {
+            bool isMono = (uIsColor < 0.5);
             float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
 
-            // 1. 3-Pod Vertical Reagent Spread Bands (real SX-70 packs have 3 pods across x=0.33 & x=0.67)
+            // 1. 3-Pod Vertical Reagent Spread Bands (real Polaroid packs have 3 pods across x=0.33 & x=0.67)
             if (uPodBandStrength > 0.01) {
                 float jitter1 = (fract(uGrainSeed * 0.13) - 0.5) * 0.05;
                 float jitter2 = (fract(uGrainSeed * 0.29) - 0.5) * 0.05;
@@ -146,39 +147,45 @@ object PolaroidShaderSources {
                 float centerPod = smoothstep(seamL - 0.022, seamL + 0.022, uv.x + seamWarp) *
                     (1.0 - smoothstep(seamR - 0.022, seamR + 0.022, uv.x + seamWarp));
                 float podDelta = (centerPod - 0.5) * 2.0 * uPodBandSign * uPodBandStrength;
-                // Subtle density + cyan/warmth shift between the 3 pods (~60% of extreme expired pack)
-                col += vec3(podDelta * 0.045, podDelta * 0.068, podDelta * 0.088);
-                // Soft vertical transition glow right along the pod seam lines
+                if (isMono) {
+                    col += vec3(podDelta * 0.055);
+                } else {
+                    col += vec3(podDelta * 0.045, podDelta * 0.068, podDelta * 0.088);
+                }
                 float seamGlow = (exp(-pow((uv.x + seamWarp - seamL) / 0.016, 2.0)) +
                     exp(-pow((uv.x + seamWarp - seamR) / 0.016, 2.0))) * uPodBandStrength;
-                col += vec3(0.03, 0.04, 0.03) * seamGlow;
+                col += (isMono ? vec3(0.032) : vec3(0.03, 0.04, 0.03)) * seamGlow;
             }
 
-            // 2. Double-Rim Oxidized Acidic Yellow-Gold + Deep Emerald-Green Chemical Border
+            // 2. Perimeter Chemical Border (double-rim gold/emerald for color; soft dark charcoal/silver for B&W)
             if (uEdgeBleedStrength > 0.01) {
                 float edgeWarp = fbm2(uv * 6.5 + vec2(uGrainSeed * 1.7, uGrainSeed * 2.9));
                 float sideMask = 1.0 - smoothstep(0.0, 0.042 + edgeWarp * 0.024, edgeDist);
-                // Outer glowing sulfur-yellow / mustard crust (0..0.016)
-                float yellowRim = (1.0 - smoothstep(0.002, 0.015 + edgeWarp * 0.011, edgeDist)) * uEdgeBleedStrength;
-                // Inner deep forest-emerald / dark ink-green oxidized band (0.010..0.042)
-                float emeraldBand = smoothstep(0.004, 0.016, edgeDist) * sideMask * uEdgeBleedStrength;
+                float outerRim = (1.0 - smoothstep(0.002, 0.015 + edgeWarp * 0.011, edgeDist)) * uEdgeBleedStrength;
+                float innerBand = smoothstep(0.004, 0.016, edgeDist) * sideMask * uEdgeBleedStrength;
 
-                vec3 darkEmerald = vec3(0.07, 0.21, 0.13);
-                vec3 sulfurGold = vec3(0.84, 0.78, 0.20);
-                col = mix(col, mix(col * 0.58, darkEmerald, 0.62), clamp(emeraldBand * 0.52, 0.0, 0.52));
-                col = mix(col, mix(col * 1.15, sulfurGold, 0.78), clamp(yellowRim * 0.58, 0.0, 0.58));
+                if (isMono) {
+                    vec3 darkCharcoal = vec3(0.11, 0.11, 0.11);
+                    vec3 silverRim = vec3(0.84, 0.83, 0.80);
+                    col = mix(col, mix(col * 0.68, darkCharcoal, 0.50), clamp(innerBand * 0.36, 0.0, 0.36));
+                    col = mix(col, mix(col * 1.08, silverRim, 0.55), clamp(outerRim * 0.24, 0.0, 0.24));
+                } else {
+                    vec3 darkEmerald = vec3(0.07, 0.21, 0.13);
+                    vec3 sulfurGold = vec3(0.84, 0.78, 0.20);
+                    col = mix(col, mix(col * 0.58, darkEmerald, 0.62), clamp(innerBand * 0.52, 0.0, 0.52));
+                    col = mix(col, mix(col * 1.15, sulfurGold, 0.78), clamp(outerRim * 0.58, 0.0, 0.58));
+                }
             }
 
-            // 3. Ragged Translucent Icy-White / Dark-Emerald Top & Bottom Mylar Seal Edge
+            // 3. Ragged Translucent Top & Bottom Mylar Seal Edge
             if (uEdgeSealStrength > 0.01) {
                 float tbDist = min(uv.y, 1.0 - uv.y);
                 float wave1 = fbm2(vec2(uv.x * 14.0 + uGrainSeed * 3.3, uv.y * 12.0));
                 float wave2 = valueNoise(vec2(uv.x * 38.0 + uGrainSeed * 7.1, uv.y * 28.0));
                 float sealDepth = 0.012 + wave1 * 0.024 * (0.45 + 0.55 * wave2);
                 float sealMask = (1.0 - smoothstep(sealDepth * 0.45, sealDepth, tbDist)) * uEdgeSealStrength;
-                // Mix of pale icy-teal/chalky crystal scallops and tiny dark-green chemical notches
-                vec3 icyCrystal = vec3(0.82, 0.88, 0.85);
-                vec3 darkSeal = vec3(0.06, 0.16, 0.12);
+                vec3 icyCrystal = isMono ? vec3(0.88, 0.87, 0.85) : vec3(0.82, 0.88, 0.85);
+                vec3 darkSeal = isMono ? vec3(0.09, 0.09, 0.09) : vec3(0.06, 0.16, 0.12);
                 vec3 sealColor = mix(darkSeal, icyCrystal, smoothstep(0.36, 0.68, wave1 * 0.6 + wave2 * 0.4));
                 col = mix(col, sealColor, clamp(sealMask * 0.62, 0.0, 0.62));
             }
@@ -188,10 +195,11 @@ object PolaroidShaderSources {
                 float dy = abs(uv.y - uRollerLineY);
                 float lineMask = exp(-dy * dy / (0.0026 * 0.0026)) * uRollerLineStrength;
                 float streakVar = 0.72 + 0.55 * valueNoise(vec2(uv.x * 20.0 + uGrainSeed * 2.3, uRollerLineY * 17.0));
-                col = mix(col, col + vec3(0.08, 0.09, 0.06), clamp(lineMask * streakVar * 0.65, 0.0, 0.14));
+                vec3 streakAdd = isMono ? vec3(0.075, 0.075, 0.072) : vec3(0.08, 0.09, 0.06);
+                col = mix(col, col + streakAdd, clamp(lineMask * streakVar * 0.65, 0.0, 0.14));
             }
 
-            // 5. Sparse pinpoint white emulsion micro-speckles & tiny dark dust motes
+            // 5. Sparse pinpoint white emulsion micro-speckles & tiny dust motes
             if (uMicroSpeckleStrength > 0.01) {
                 vec2 cell = floor(uv * 175.0);
                 vec2 f = fract(uv * 175.0) - 0.5;
@@ -199,7 +207,8 @@ object PolaroidShaderSources {
                 if (rnd > 0.9960 - uMicroSpeckleStrength * 0.0024) {
                     float d = length(f);
                     float speck = (1.0 - smoothstep(0.08, 0.34, d)) * uMicroSpeckleStrength;
-                    col = mix(col, vec3(0.90, 0.89, 0.81), clamp(speck * 0.70, 0.0, 0.60));
+                    vec3 speckCol = isMono ? vec3(0.92, 0.91, 0.89) : vec3(0.90, 0.89, 0.81);
+                    col = mix(col, speckCol, clamp(speck * 0.70, 0.0, 0.60));
                 }
             }
 
@@ -220,11 +229,13 @@ object PolaroidShaderSources {
                 float bodyMask = 1.0 - smoothstep(radius * 0.52, radius, r);
                 float veinPattern = smoothstep(0.40, 0.75, fineVein * 0.65 + branchNoise * 0.45);
                 float feather = bodyMask * (0.36 + 0.64 * veinPattern);
-                vec3 crystalColor = mix(vec3(0.75, 0.71, 0.69), vec3(0.90, 0.88, 0.79), veinPattern);
+                vec3 crystalColor = isMono
+                    ? mix(vec3(0.72, 0.72, 0.71), vec3(0.91, 0.90, 0.88), veinPattern)
+                    : mix(vec3(0.75, 0.71, 0.69), vec3(0.90, 0.88, 0.79), veinPattern);
                 col = mix(col, crystalColor, clamp(feather * 0.74, 0.0, 0.74));
             }
 
-            // Mode 3: Unspread dark-brown reagent corner flap with frosty white crystalline rim
+            // Mode 3: Unspread reagent corner flap with frosty white crystalline rim
             if (uArtifactMode > 2.5 && uArtifactMode < 3.5 && uArtifactScale > 0.01) {
                 vec2 rel = (uv - cornerPos) * vec2(1.0, 1.25);
                 float r = length(rel);
@@ -234,9 +245,11 @@ object PolaroidShaderSources {
                 float rimMask = smoothstep(cutoff - 0.012, cutoff - 0.002, r) *
                     (1.0 - smoothstep(cutoff, cutoff + 0.013, r));
                 float rimTooth = smoothstep(0.32, 0.76, valueNoise(uv * 95.0 + vec2(uGrainSeed * 5.1, 2.3)));
-                vec3 unspreadBrown = vec3(0.24, 0.19, 0.16);
-                col = mix(col, unspreadBrown, clamp(darkFlap * 0.88, 0.0, 0.88));
-                col = mix(col, vec3(0.86, 0.84, 0.77), clamp(rimMask * (0.55 + 0.45 * rimTooth) * 0.78, 0.0, 0.78));
+                // Real Polaroid B&W 600 unspread corner has a signature matte slate-grey flap
+                vec3 unspreadFlap = isMono ? vec3(0.42, 0.45, 0.43) : vec3(0.24, 0.19, 0.16);
+                vec3 rimCol = isMono ? vec3(0.88, 0.88, 0.86) : vec3(0.86, 0.84, 0.77);
+                col = mix(col, unspreadFlap, clamp(darkFlap * 0.88, 0.0, 0.88));
+                col = mix(col, rimCol, clamp(rimMask * (0.55 + 0.45 * rimTooth) * 0.78, 0.0, 0.78));
             }
 
             // Mode 4: Bottom opacification light-leak flames rising cleanly from bottom edge
@@ -245,11 +258,11 @@ object PolaroidShaderSources {
                 float bottomMask = 1.0 - smoothstep(0.0, uArtifactScale * 1.15, distFromBottom);
                 float flameWave = fbm2(vec2(uv.x * 10.0 + uGrainSeed * 3.7, distFromBottom * 4.5));
                 float flame = bottomMask * smoothstep(0.40, 0.80, flameWave);
-                vec3 flameColor = vec3(0.85, 0.85, 0.78);
+                vec3 flameColor = isMono ? vec3(0.90, 0.89, 0.87) : vec3(0.85, 0.85, 0.78);
                 col = mix(col, flameColor, clamp(flame * 0.48, 0.0, 0.48));
             }
 
-            // Mode 5: Organic Milky-Pink / Chalky-Cream Emulsion Blister Patches & Frosted Sand Grain (~60%)
+            // Mode 5: Organic Emulsion Blister Patches & Frosted Sand Grain (~60%)
             if (uArtifactMode > 4.5 && uArtifactMode < 5.5 && uArtifactScale > 0.01) {
                 vec2 rel = (uv - cornerPos) * vec2(0.85, 1.15);
                 float r = length(rel);
@@ -257,16 +270,17 @@ object PolaroidShaderSources {
                 float detail = fbm2(uv * 28.0 + vec2(uGrainSeed * 8.7, uGrainSeed * 2.1));
                 float grainSand = valueNoise(uv * 165.0 + vec2(uGrainSeed * 11.1, 4.9));
                 float zone = 1.0 - smoothstep(uArtifactScale * 0.65, uArtifactScale * 2.15, r);
-                // Irregular flaky exfoliation patches (dusty pale pink / cream / cool pale grey)
                 float patchMask = zone * smoothstep(0.48, 0.72, blotch * 0.65 + detail * 0.35);
                 float frostHalo = zone * smoothstep(0.32, 0.62, blotch) * (0.5 + 0.5 * grainSand);
-                vec3 milkyPink = mix(vec3(0.76, 0.75, 0.74), vec3(0.84, 0.74, 0.73), smoothstep(0.4, 0.75, detail));
-                vec3 frostedSand = vec3(0.82, 0.80, 0.70);
+                vec3 blisterCol = isMono
+                    ? mix(vec3(0.74, 0.74, 0.73), vec3(0.85, 0.84, 0.82), smoothstep(0.4, 0.75, detail))
+                    : mix(vec3(0.76, 0.75, 0.74), vec3(0.84, 0.74, 0.73), smoothstep(0.4, 0.75, detail));
+                vec3 frostedSand = isMono ? vec3(0.82, 0.81, 0.79) : vec3(0.82, 0.80, 0.70);
                 col = mix(col, mix(col, frostedSand, 0.42), clamp(frostHalo * 0.48, 0.0, 0.48));
-                col = mix(col, milkyPink, clamp(patchMask * 0.60, 0.0, 0.60));
+                col = mix(col, blisterCol, clamp(patchMask * 0.60, 0.0, 0.60));
             }
 
-            // Mode 6: Cloudy Dark Emerald-Olive Reagent Pooling + Corner Dark Ink Seal Blotch (~60%)
+            // Mode 6: Cloudy Corner Reagent Pooling + Corner Dark Seal Blotch (~60%)
             if (uArtifactMode > 5.5 && uArtifactScale > 0.01) {
                 vec2 rel = (uv - cornerPos) * vec2(0.90, 1.15);
                 float r = length(rel);
@@ -274,12 +288,13 @@ object PolaroidShaderSources {
                 float fine = fbm2(uv * 24.0 + vec2(uGrainSeed * 9.3, 1.7));
                 float poolZone = 1.0 - smoothstep(uArtifactScale * 0.45, uArtifactScale * 2.35, r);
                 float poolMask = poolZone * smoothstep(0.36, 0.74, cloud * 0.75 + fine * 0.25);
-                // Rich mossy-emerald / olive chemical stain pooling into the corner
-                vec3 mossPool = mix(vec3(0.16, 0.36, 0.20), vec3(0.46, 0.52, 0.18), smoothstep(0.42, 0.76, fine));
-                col = mix(col, mix(col * 0.72, mossPool, 0.65), clamp(poolMask * 0.56, 0.0, 0.56));
-                // Small dark indigo-black ink blob tucked tightly on the corner tip
+                vec3 poolCol = isMono
+                    ? mix(vec3(0.18, 0.18, 0.18), vec3(0.34, 0.33, 0.32), smoothstep(0.42, 0.76, fine))
+                    : mix(vec3(0.16, 0.36, 0.20), vec3(0.46, 0.52, 0.18), smoothstep(0.42, 0.76, fine));
+                col = mix(col, mix(col * 0.72, poolCol, 0.65), clamp(poolMask * 0.56, 0.0, 0.56));
                 float tipMask = (1.0 - smoothstep(uArtifactScale * 0.16, uArtifactScale * 0.42 + (fine - 0.5) * 0.04, r));
-                col = mix(col, vec3(0.05, 0.10, 0.14), clamp(tipMask * 0.62, 0.0, 0.62));
+                vec3 tipCol = isMono ? vec3(0.08, 0.08, 0.08) : vec3(0.05, 0.10, 0.14);
+                col = mix(col, tipCol, clamp(tipMask * 0.62, 0.0, 0.62));
             }
 
             return clamp(col, 0.0, 1.0);
@@ -288,6 +303,31 @@ object PolaroidShaderSources {
         vec3 developPolaroidEmulsion(vec3 linearRgb, vec2 frameUv) {
             float yg = uYellowGreenDrift;
             float lift = uShadowLiftDrift;
+
+            // Monochrome Polaroid B&W instant film branch (e.g. Polaroid Originals B&W 600, ISO 640)
+            if (uIsColor < 0.5) {
+                float monoLinear = max(dot(linearRgb, uSpectralWeights), 0.0);
+                float effBlackFloor = clamp(uBlackFloor + lift, 0.02, 0.22);
+                float effContrast = clamp(uContrast - lift * 2.2, 0.90, 1.65);
+                float tone = applyPolaroidToneCurve(monoLinear, effBlackFloor, effContrast);
+
+                // Subtle silver-gelatin <-> warm vintage sepia-ivory paper tone drift per shot
+                float shadowWeight = pow(1.0 - clamp(tone, 0.0, 1.0), 2.15);
+                float midWeight = clamp(4.0 * tone * (1.0 - tone), 0.0, 1.0);
+                vec3 bwShadowTint = uShadowTint + vec3(-yg * 0.006, -yg * 0.008, yg * 0.004);
+                vec3 bwMidTint = uMidtoneTint + vec3(yg * 0.022, yg * 0.006, -yg * 0.026);
+                vec3 bwPaperTint = uPaperTint + vec3(
+                    yg * 0.018 + uHighlightCreamDrift * 0.25,
+                    yg * 0.004 + uHighlightCreamDrift * 0.12,
+                    -yg * 0.048 - uHighlightCreamDrift * 0.35
+                );
+                vec3 bwCol = vec3(tone) * bwPaperTint + bwShadowTint * shadowWeight + bwMidTint * midWeight;
+
+                // Strictly monochrome analog silver texture + B&W chemical quirks
+                bwCol += polaroidMottle(frameUv, bwCol);
+                bwCol = applyPolaroidChemicalArtifacts(clamp(bwCol, 0.0, 1.0), frameUv);
+                return clamp(bwCol, 0.0, 1.0);
+            }
 
             // 1. Integral instant dye matrix + per-shot chemistry-drifted spectral gamma
             vec3 dyeRgb = max(uColorMatrix * linearRgb, vec3(0.0));

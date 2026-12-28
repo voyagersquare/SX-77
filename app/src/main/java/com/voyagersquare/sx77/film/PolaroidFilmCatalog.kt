@@ -6,7 +6,8 @@ package com.voyagersquare.sx77.film
 object PolaroidFilmCatalog {
     val all: List<PolaroidFilmProfile> = listOf(
         PolaroidTzArtistic.Profile,
-        PolaroidSx70.Profile
+        PolaroidSx70.Profile,
+        PolaroidBw600.Profile
     )
 
     fun byId(id: String?): PolaroidFilmProfile {

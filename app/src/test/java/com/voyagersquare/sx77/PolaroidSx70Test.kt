@@ -17,7 +17,7 @@ class PolaroidSx70Test {
 
     @Test
     fun polaroidSx70IsRegisteredInCatalogAtIso160() {
-        assertEquals(2, PolaroidFilmCatalog.all.size)
+        assertEquals(3, PolaroidFilmCatalog.all.size)
         assertEquals(sx70.id, PolaroidFilmCatalog.byId(PolaroidSx70.ID).id)
         assertEquals("SX-70", sx70.code)
         assertEquals("POLAROID SX-70", sx70.displayName)
