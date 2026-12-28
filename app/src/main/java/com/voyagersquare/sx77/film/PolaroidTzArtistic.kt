@@ -86,6 +86,7 @@ object PolaroidTzArtistic {
         yellowGreenDriftMin = -0.42f,
         yellowGreenDriftMax = 0.56f,
         shadowLiftDriftRange = 0.042f,
-        artifactProbability = 0.82f
+        artifactProbability = 0.82f,
+        redOrangeWashProbability = 0.125f // ~1 in 8 shots (between every 7th and 10th photo)
     )
 }

@@ -135,6 +135,10 @@ object GlUtils {
         setUniform1f(program, "uArtifactMode", modeFloat)
         setUniform1f(program, "uArtifactCorner", variation.artifactCorner.toFloat())
         setUniform1f(program, "uArtifactScale", variation.artifactScale)
+        setUniform1f(program, "uRedOrangeWashStrength", variation.redOrangeWashStrength)
+        setUniform1f(program, "uRedOrangeWashCoverage", variation.redOrangeWashCoverage)
+        setUniform1f(program, "uRedOrangeWashAngle", variation.redOrangeWashAngle)
+        setUniform1f(program, "uRedOrangeWashHueMix", variation.redOrangeWashHueMix)
 
         setUniform1f(program, "uGrainSeed", grainSeed)
         setUniform2f(program, "uOutputAspect", aspectX, aspectY)

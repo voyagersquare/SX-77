@@ -71,6 +71,31 @@ class PolaroidShotVariationAndFrameTest {
     }
 
     @Test
+    fun tzArtisticTriggersLocalizedRedOrangeWashEvery7To10ShotsWith30To70PercentCoverage() {
+        val tz = com.voyagersquare.sx77.film.PolaroidTzArtistic.Profile
+        val sx70 = com.voyagersquare.sx77.film.PolaroidSx70.Profile
+
+        val tzSamples = (1L..1000L).map { PolaroidShotVariation.generate(tz, seed = it * 131L) }
+        val activeWash = tzSamples.filter { it.redOrangeWashStrength > 0.01f }
+
+        // 12.5% probability (~1 in 8 shots, right between every 7th and 10th photo)
+        assertTrue(
+            "Expected ~10-16% TZ Artistic shots with localized red/orange wash, got ${activeWash.size}/1000",
+            activeWash.size in 95..160
+        )
+        // Coverage spans ~30%, ~50%, and ~70% tiers — never 100% uniform full-frame
+        assertTrue("Expected ~30% coverage patches", activeWash.any { it.redOrangeWashCoverage in 0.25f..0.36f })
+        assertTrue("Expected ~50% coverage patches", activeWash.any { it.redOrangeWashCoverage in 0.44f..0.56f })
+        assertTrue("Expected ~70% coverage patches", activeWash.any { it.redOrangeWashCoverage in 0.64f..0.75f })
+        assertTrue("Wash must remain localized (<0.80)", activeWash.all { it.redOrangeWashCoverage < 0.80f })
+        assertTrue("Hue mix spans rose-red to burnt reddish-orange", activeWash.any { it.redOrangeWashHueMix < 0.25f } && activeWash.any { it.redOrangeWashHueMix > 0.75f })
+
+        // Polaroid SX-70 must NEVER trigger the TZ Artistic red/orange wash
+        val sxSamples = (1L..200L).map { PolaroidShotVariation.generate(sx70, seed = it * 131L) }
+        assertTrue("Polaroid SX-70 must not trigger TZ Artistic red/orange wash", sxSamples.all { it.redOrangeWashStrength == 0.0f })
+    }
+
+    @Test
     fun polaroidFrameSpecMatchesAuthentic88x107MmGeometryWithSquareInnerWindow() {
         val layout = PolaroidFrameSpec.computeLayout(imageSizePx = 2000)
         val aspect = layout.totalWidth.toFloat() / layout.totalHeight.toFloat()

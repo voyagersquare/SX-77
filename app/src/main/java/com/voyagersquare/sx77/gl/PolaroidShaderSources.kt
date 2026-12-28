@@ -57,6 +57,10 @@ object PolaroidShaderSources {
         uniform float uArtifactMode;
         uniform float uArtifactCorner;
         uniform float uArtifactScale;
+        uniform float uRedOrangeWashStrength;
+        uniform float uRedOrangeWashCoverage;
+        uniform float uRedOrangeWashAngle;
+        uniform float uRedOrangeWashHueMix;
         uniform float uGrainSeed;
         uniform vec2 uOutputAspect;
 
@@ -344,6 +348,31 @@ object PolaroidShaderSources {
 
             col = col * effPaperTint + effShadowTint * shadowWeight + effMidtoneTint * midWeight;
 
+            // 5b. Occasional localized Polaroid TZ Artistic red / reddish-orange dye-migration wash (~30%/50%/70%)
+            if (uRedOrangeWashStrength > 0.01) {
+                vec2 dir = vec2(cos(uRedOrangeWashAngle), sin(uRedOrangeWashAngle));
+                float proj = dot(frameUv - vec2(0.5), dir);
+                float cloud1 = fbm2(frameUv * 2.6 + vec2(uGrainSeed * 1.3, uGrainSeed * 2.7)) - 0.5;
+                float cloud2 = fbm2(frameUv * 6.2 + vec2(uGrainSeed * 4.1, uGrainSeed * 1.9)) - 0.5;
+                float field = proj + cloud1 * 0.42 + cloud2 * 0.16;
+                float thresh = 0.50 - uRedOrangeWashCoverage;
+                float patchMask = smoothstep(thresh - 0.18, thresh + 0.16, field);
+                float w = clamp(patchMask * uRedOrangeWashStrength, 0.0, 1.0);
+
+                float washLuma = dot(clamp(col, 0.0, 1.0), vec3(0.299, 0.587, 0.114));
+                float wShadow = pow(1.0 - clamp(washLuma, 0.0, 1.0), 1.65);
+                float wMid = clamp(4.0 * washLuma * (1.0 - washLuma), 0.0, 1.0);
+                float hm = uRedOrangeWashHueMix; // 0 = dusty rose-red/terracotta, 1 = burnt reddish-orange/copper
+
+                vec3 dyeTint = vec3(1.24 + 0.04 * hm, 0.66 + 0.14 * hm, 0.68 - 0.26 * hm);
+                vec3 washCol = clamp(vec3(
+                    col.r * 0.30 + washLuma * 0.74 * dyeTint.r + 0.090 * wShadow + 0.055 * wMid,
+                    col.g * 0.20 + washLuma * 0.74 * dyeTint.g + 0.020 * wShadow + (0.025 * hm) * wMid,
+                    col.b * 0.20 + washLuma * 0.74 * dyeTint.b + (0.055 - 0.040 * hm) * wShadow + (0.015 - 0.030 * hm) * wMid
+                ), 0.0, 1.0);
+                col = mix(col, washCol, w * 0.84);
+            }
+
             // 6. Subtle organic dye-diffusion mottle (zero harsh 35mm grain)
             col += polaroidMottle(frameUv, col);
 
@@ -404,17 +433,17 @@ object PolaroidShaderSources {
             float r2 = clamp(dot(dFromCenter, dFromCenter), 0.0, 1.5);
             float edgeZone = smoothstep(0.18, 1.35, r2);
 
-            // Subtle plastic-lens corner lateral chromatic aberration (reduced by 40%, photo only)
-            vec2 caShift = dFromCenter * (0.0011 * edgeZone) * invAspect;
+            // Subtle plastic-lens corner lateral chromatic aberration (-20% edge reduction, photo only)
+            vec2 caShift = dFromCenter * (0.0009 * edgeZone) * invAspect;
             vec3 centerRgb = vec3(
                 sampleFrameLinearRgb(vFrameUv + caShift).r,
                 sampleFrameLinearRgb(vFrameUv).g,
                 sampleFrameLinearRgb(vFrameUv - caShift).b
             );
 
-            // Balanced Polaroid plastic-lens Gaussian disc optical blur (-40% from v0.2.1)
-            vec2 s1 = vec2(0.0012 + 0.0014 * edgeZone) * invAspect;
-            vec2 s2 = vec2(0.0023 + 0.0026 * edgeZone) * invAspect;
+            // Balanced Polaroid plastic-lens Gaussian disc optical blur (-20% radial edge blur)
+            vec2 s1 = vec2(0.0012 + 0.0011 * edgeZone) * invAspect;
+            vec2 s2 = vec2(0.0023 + 0.0021 * edgeZone) * invAspect;
             vec3 ring1 = 0.25 * (
                 sampleFrameLinearRgb(vFrameUv + vec2( s1.x,  s1.y)) +
                 sampleFrameLinearRgb(vFrameUv + vec2(-s1.x,  s1.y)) +
@@ -594,16 +623,16 @@ object PolaroidShaderSources {
             // Smooth radial edge softness (strictly inside 79x79mm photo — Polaroid plastic frame stays crisp!)
             float edgeZone = smoothstep(0.18, 1.35, r2);
 
-            // Balanced Polaroid plastic-lens low-pass Gaussian disc PSF (-40% from v0.2.1):
-            // Preserves authentic soft Polaroid character without over-blurring mid-sized details.
-            float r1Uv = 0.0012 + 0.0015 * edgeZone;
-            float r2Uv = 0.0023 + 0.0028 * edgeZone;
-            float centerLod = clamp(log2(max(effectiveMinPx * (0.00125 + 0.00095 * edgeZone), 1.0)), 0.0, 1.5);
+            // Balanced Polaroid plastic-lens low-pass Gaussian disc PSF (-20% radial edge blur):
+            // Preserves authentic soft Polaroid character with crisper outer framing.
+            float r1Uv = 0.0012 + 0.0012 * edgeZone;
+            float r2Uv = 0.0023 + 0.0022 * edgeZone;
+            float centerLod = clamp(log2(max(effectiveMinPx * (0.00125 + 0.00076 * edgeZone), 1.0)), 0.0, 1.5);
             float ring1Lod  = clamp(log2(max(effectiveMinPx * r1Uv * 0.95, 1.0)), 0.0, 1.9);
             float ring2Lod  = clamp(log2(max(effectiveMinPx * r2Uv * 0.95, 1.0)), 0.0, 2.4);
 
-            // Subtle plastic-lens corner lateral chromatic aberration (-40%)
-            vec2 caShift = dFromCenter * (0.0011 * edgeZone) * invAspect;
+            // Subtle plastic-lens corner lateral chromatic aberration (-20% edge reduction)
+            vec2 caShift = dFromCenter * (0.0009 * edgeZone) * invAspect;
             vec3 centerSoft = vec3(
                 sampleFrameLinearRgbLod(vFrameUv + caShift, centerLod).r,
                 sampleFrameLinearRgbLod(vFrameUv, centerLod).g,

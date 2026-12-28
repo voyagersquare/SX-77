@@ -62,6 +62,8 @@ data class PolaroidFilmProfile(
     val yellowGreenDriftMax: Float = 0.48f,
     val shadowLiftDriftRange: Float = 0.030f,
     val artifactProbability: Float = 0.70f,
+    /** Probability (0..1) of a localized organic red / reddish-orange chemical wash (30%/50%/70% of frame). */
+    val redOrangeWashProbability: Float = 0.0f,
     // Optional B&W spectral weights for future SX-70 B&W stocks
     val spectralRed: Float = 0.30f,
     val spectralGreen: Float = 0.54f,

@@ -82,6 +82,14 @@ data class PolaroidShotVariation(
     val artifactCorner: Int,
     /** Normalized artifact scale [0.09..0.22] calibrated to ~60% tasteful intensity. */
     val artifactScale: Float,
+    /** Localized TZ Artistic red / reddish-orange chemical wash strength (0 = off, 0.74..0.96 = active). */
+    val redOrangeWashStrength: Float = 0.0f,
+    /** Organic fractional photo coverage (~0.30, ~0.50, or ~0.70 of the 79x79mm image area). */
+    val redOrangeWashCoverage: Float = 0.0f,
+    /** Random sweep direction in radians [0..2*PI] for organic cloud-warped patch placement. */
+    val redOrangeWashAngle: Float = 0.0f,
+    /** Hue blend: 0.0 = dusty rose-red / terracotta, 1.0 = warm burnt reddish-orange / copper. */
+    val redOrangeWashHueMix: Float = 0.5f,
     /** Randomized non-pure-white Polaroid SX-70 plastic frame tone. */
     val frameTone: PolaroidFrameTone
 ) {
@@ -102,6 +110,10 @@ data class PolaroidShotVariation(
             artifactMode = ChemicalArtifactMode.NONE,
             artifactCorner = 0,
             artifactScale = 0.0f,
+            redOrangeWashStrength = 0.0f,
+            redOrangeWashCoverage = 0.0f,
+            redOrangeWashAngle = 0.0f,
+            redOrangeWashHueMix = 0.5f,
             frameTone = PolaroidFrameTone(
                 family = FrameToneFamily.LIGHT_GREY,
                 baseR = 0.89f,
@@ -191,7 +203,33 @@ data class PolaroidShotVariation(
                 else -> rng.nextInt(4)
             }
 
-            // 4. Widely varied non-pure-white vintage Polaroid plastic frame tone on EVERY shot
+            // 4. Occasional localized TZ Artistic red / reddish-orange dye-migration wash (~1 in 8 shots, 30% / 50% / 70%)
+            val hasRedOrangeWash = profile.redOrangeWashProbability > 0.001f &&
+                rng.nextFloat() < profile.redOrangeWashProbability
+            val redOrangeWashStrength: Float
+            val redOrangeWashCoverage: Float
+            val redOrangeWashAngle: Float
+            val redOrangeWashHueMix: Float
+            if (hasRedOrangeWash) {
+                redOrangeWashStrength = 0.74f + rng.nextFloat() * 0.22f
+                // Randomly choose ~30%, ~50%, or ~70% organic photo coverage (never 100% uniform)
+                val tierRoll = rng.nextFloat()
+                redOrangeWashCoverage = when {
+                    tierRoll < 0.34f -> 0.27f + rng.nextFloat() * 0.07f // ~30%
+                    tierRoll < 0.68f -> 0.46f + rng.nextFloat() * 0.08f // ~50%
+                    else -> 0.66f + rng.nextFloat() * 0.07f             // ~70%
+                }
+                redOrangeWashAngle = rng.nextFloat() * (Math.PI.toFloat() * 2.0f)
+                // 0.08 = dusty rose-red / terracotta, 0.92 = warm burnt reddish-orange / copper
+                redOrangeWashHueMix = 0.08f + rng.nextFloat() * 0.84f
+            } else {
+                redOrangeWashStrength = 0.0f
+                redOrangeWashCoverage = 0.0f
+                redOrangeWashAngle = 0.0f
+                redOrangeWashHueMix = 0.5f
+            }
+
+            // 5. Widely varied non-pure-white vintage Polaroid plastic frame tone on EVERY shot
             val frameTone = generateFrameTone(rng)
 
             return PolaroidShotVariation(
@@ -209,6 +247,10 @@ data class PolaroidShotVariation(
                 artifactMode = artifactMode,
                 artifactCorner = artifactCorner,
                 artifactScale = artifactScale,
+                redOrangeWashStrength = redOrangeWashStrength,
+                redOrangeWashCoverage = redOrangeWashCoverage,
+                redOrangeWashAngle = redOrangeWashAngle,
+                redOrangeWashHueMix = redOrangeWashHueMix,
                 frameTone = frameTone
             )
         }
